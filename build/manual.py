@@ -1,5 +1,6 @@
 """docs/manual/<言語>/README.md を、配布用の HTML（manual/<言語>/index.html と images/）に変える。
-使い方: python build/manual.py <出力先のフォルダ>
+使い方: python build/manual.py <出力先のフォルダ> [--site]
+--site を付けると GitHub Pages 用に、docs/privacy/<言語>.md の privacy-policy.html と、言語を選ぶ index.html も作る。
 """
 import shutil
 import sys
@@ -23,24 +24,46 @@ th { background: #f4f6f8; }
 """
 
 
-def build(out: Path) -> None:
+def page(md_text: str, lang: str, nav: str = "") -> str:
+    body = markdown.markdown(md_text, extensions=["tables", "fenced_code"])
+    title = md_text.splitlines()[0].lstrip("# ").strip()
+    rtl = ' dir="rtl"' if lang in ("ar", "fa") else ""
+    return (f'<!DOCTYPE html>\n<html lang="{lang}"{rtl}>\n<head>\n<meta charset="utf-8">\n'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>{title}</title>\n'
+            f'<style>{CSS}</style>\n</head>\n<body>\n{nav}{body}\n</body>\n</html>\n')
+
+
+def build(out: Path, site: bool = False) -> None:
+    langs = []
     for src in sorted((ROOT / "docs" / "manual").iterdir()):
         md = src / "README.md"
         if not md.exists():
             continue
-        text = md.read_text(encoding="utf-8")
-        body = markdown.markdown(text, extensions=["tables", "fenced_code"])
-        title = text.splitlines()[0].lstrip("# ").strip()
         lang = src.name
-        rtl = ' dir="rtl"' if lang in ("ar", "fa") else ""
+        langs.append(lang)
         dest = out / lang
         dest.mkdir(parents=True, exist_ok=True)
-        html = f'<!DOCTYPE html>\n<html lang="{lang}"{rtl}>\n<head>\n<meta charset="utf-8">\n<title>{title}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{body}\n</body>\n</html>\n'
-        (dest / "index.html").write_text(html, encoding="utf-8", newline="\n")
+        nav = ""
+        if site:
+            label = {"ja": "プライバシーポリシー", "en": "Privacy policy"}.get(lang, "Privacy policy")
+            nav = f'<p><a href="../en/">English</a> | <a href="../ja/">日本語</a> | <a href="privacy-policy.html">{label}</a> | <a href="https://github.com/hiro5791/TekutekuDaw">GitHub</a></p>\n'
+            privacy = ROOT / "docs" / "privacy" / f"{lang}.md"
+            if privacy.exists():
+                (dest / "privacy-policy.html").write_text(page(privacy.read_text(encoding="utf-8"), lang, nav.replace('privacy-policy.html', 'index.html').replace(label, {"ja": "マニュアル", "en": "Manual"}.get(lang, "Manual"))), encoding="utf-8", newline="\n")
+        (dest / "index.html").write_text(page(md.read_text(encoding="utf-8"), lang, nav), encoding="utf-8", newline="\n")
         if (src / "images").exists():
             shutil.copytree(src / "images", dest / "images", dirs_exist_ok=True)
         print("manual:", dest / "index.html")
+    if site:
+        links = "".join(f'<li><a href="{l}/">{ {"ja": "日本語", "en": "English"}.get(l, l) }</a></li>' for l in langs)
+        (out / "index.html").write_text(
+            f'<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+            f'<title>Tekuteku DAW</title>\n<style>{CSS}</style>\n</head>\n<body>\n<h1>Tekuteku DAW</h1>\n'
+            f'<p>A music app for Windows that you and Claude edit together. / Claude と一緒に曲を作れる Windows の作曲アプリ。</p>\n'
+            f'<ul>{links}</ul>\n<p><a href="https://github.com/hiro5791/TekutekuDaw/releases/latest">Download / ダウンロード</a> | '
+            f'<a href="https://apps.microsoft.com/detail/9MTWLL1QJK17">Microsoft Store</a> | <a href="https://github.com/hiro5791/TekutekuDaw">GitHub</a></p>\n</body>\n</html>\n',
+            encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]))
+    build(Path(sys.argv[1]), "--site" in sys.argv[2:])
