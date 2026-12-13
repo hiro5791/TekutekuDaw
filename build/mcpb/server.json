@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hiro5791/tekuteku-daw",
+  "title": "Tekuteku DAW",
+  "description": "Read and edit songs in Tekuteku DAW, a music app (DAW) for Windows: notes, chords, drums, mixer.",
+  "repository": {
+    "url": "https://github.com/hiro5791/TekutekuDaw",
+    "source": "github"
+  },
+  "websiteUrl": "https://hiro5791.github.io/TekutekuDaw/en/",
+  "version": "{{VERSION}}",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/hiro5791/TekutekuDaw/releases/download/v{{VERSION}}/tekuteku-daw-mcp-{{VERSION}}.mcpb",
+      "version": "{{VERSION}}",
+      "fileSha256": "{{SHA256}}",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
