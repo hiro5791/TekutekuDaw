@@ -33,6 +33,10 @@
     {
       "name": "daw",
       "description": "Run one Tekuteku DAW command (the words after `daw`) and return its output."
+    },
+    {
+      "name": "screenshot",
+      "description": "Return an image of the Tekuteku DAW window (the app must be running)."
     }
   ],
   "keywords": ["music", "daw", "midi", "composing", "piano roll"],

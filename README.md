@@ -77,7 +77,9 @@ daw export mp3 曲.mp3
 daw import-midi 曲.mid
 ```
 
-`daw mcp` で、Claude 用の MCP サーバー（道具は `daw` と `screenshot`）として動きます。
+`daw mcp` で、Claude 用の MCP サーバー（道具は `daw` と `screenshot`）として動きます。公式の MCP Registry（`io.github.hiro5791/tekuteku-daw`）と Glama に載っています。 / `daw mcp` runs an MCP server for Claude. It is listed in the official MCP Registry and on Glama.
+
+[![Tekuteku DAW MCP server](https://glama.ai/mcp/servers/hiro5791/TekutekuDaw/badges/score.svg)](https://glama.ai/mcp/servers/hiro5791/TekutekuDaw)
 
 1曲は1つのフォルダ（プロジェクト）にまとまります。ふだんは「ドキュメント\Tekuteku DAW\曲名」で、中に曲のデータ `曲名.tkd.json`（人が読める JSON）、取り消し用の履歴 `曲名.tkd.json.history`、録音した音の「録音」、書き出したファイルの「書き出し」が入ります。
 
