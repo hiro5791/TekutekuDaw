@@ -1,0 +1,17 @@
+{
+  "short": "Um app de música (DAW) para Windows que você edita junto com o Claude: piano roll, acompanhamento a partir de acordes, bateria, mixer e gravação.",
+  "description": "No Tekuteku DAW, você coloca notas na tela e o Claude as coloca por meio de comandos. As duas coisas vão para a mesma música, e o histórico mostra quem mudou o quê. Toda alteração pode ser desfeita, mesmo depois de fechar o app.\n\n• Piano roll, visão de arranjo com clipes, marcadores, mudanças de andamento e de compasso\n• Faixa de acordes e acompanhamento a partir de acordes (arpejo, batida, baixo e mais), grade de bateria\n• 12 sons e baterias integrados, um sampler para seus próprios arquivos WAV, SoundFont (.sf2)\n• Mixer: buses, envios, EQ, compressor, reverb, delay, chorus, drive, filtro, limitador, automação\n• Gravação: áudio de um microfone, notas de um teclado MIDI ou do teclado do PC, metrônomo, contagem inicial\n• Importe arquivos MIDI e de áudio; exporte WAV, MP3, MIDI e um WAV por faixa\n• Linha de comando “daw” e um servidor MCP (“daw mcp”): registre-o no Claude Code ou no app de desktop do Claude, e o Claude edita a música enquanto vocês conversam\n• Interface em 23 idiomas; guia do usuário em inglês e japonês\n• Sem telemetria. O app não se conecta à internet; ele aceita comandos do Claude apenas neste PC",
+  "features": [
+    "Edições feitas na tela e pelo Claude vão para a mesma música",
+    "Piano roll e visão de arranjo",
+    "Acompanhamento a partir de acordes e grade de bateria",
+    "Sons integrados, sampler e SoundFont",
+    "Mixer, efeitos e automação",
+    "Gravação por microfone e teclado MIDI",
+    "Importação e exportação de MIDI, WAV e MP3",
+    "Servidor MCP e linha de comando",
+    "Histórico de desfazer que continua após fechar o app",
+    "23 idiomas de exibição"
+  ],
+  "keywords": ["DAW", "produção musical", "MIDI", "piano roll", "compor música", "fazer música", "programa de música"]
+}

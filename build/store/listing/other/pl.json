@@ -1,0 +1,17 @@
+{
+  "short": "Aplikacja muzyczna (DAW) dla Windows, którą edytujesz razem z Claude: piano roll, akompaniament z akordów, perkusja, mikser i nagrywanie.",
+  "description": "W Tekuteku DAW możesz umieszczać nuty na ekranie, a Claude może je umieszczać za pomocą poleceń. Jedno i drugie trafia do tego samego utworu, a historia pokazuje, kto co zmienił. Każdą zmianę można cofnąć, nawet po zamknięciu aplikacji.\n\n• Piano roll, widok aranżacji z klipami, znaczniki, zmiany tempa i metrum\n• Ścieżka akordów i akompaniament z akordów (arpeggio, strumming, bas i inne), siatka perkusji\n• 12 wbudowanych brzmień i zestawów perkusyjnych, sampler dla własnych plików WAV, SoundFont (.sf2)\n• Mikser: szyny, wysyłki, EQ, kompresor, pogłos, delay, chorus, przester, filtr, limiter, automatyka\n• Nagrywanie: dźwięk z mikrofonu, nuty z klawiatury MIDI lub klawiatury komputera, metronom, odliczanie\n• Import plików MIDI i audio; eksport do WAV, MP3, MIDI oraz osobnego WAV dla każdej ścieżki\n• Wiersz poleceń „daw” i serwer MCP („daw mcp”): zarejestruj go w Claude Code lub w aplikacji Claude na komputer, a Claude będzie edytować utwór podczas rozmowy\n• Interfejs w 23 językach; podręcznik użytkownika po angielsku i japońsku\n• Brak telemetrii. Aplikacja nie łączy się z internetem; polecenia od Claude przyjmuje tylko na tym komputerze",
+  "features": [
+    "Zmiany z ekranu i od Claude trafiają do tego samego utworu",
+    "Piano roll i widok aranżacji",
+    "Akompaniament z akordów i siatka perkusji",
+    "Wbudowane brzmienia, sampler i SoundFont",
+    "Mikser, efekty i automatyka",
+    "Nagrywanie z mikrofonu i klawiatury MIDI",
+    "Import i eksport MIDI, WAV i MP3",
+    "Serwer MCP i wiersz poleceń",
+    "Historia cofania zachowana po zamknięciu aplikacji",
+    "23 języki interfejsu"
+  ],
+  "keywords": ["DAW", "produkcja muzyczna", "MIDI", "piano roll", "komponowanie", "tworzenie muzyki", "program do muzyki"]
+}

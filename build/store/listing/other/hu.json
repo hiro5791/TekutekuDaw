@@ -1,0 +1,17 @@
+{
+  "short": "Zenei alkalmazás (DAW) Windowsra, amelyet Claude-dal együtt szerkeszt: piano roll, kíséret akkordokból, dobok, keverő és felvétel.",
+  "description": "A Tekuteku DAW-ban Ön a képernyőn helyezhet el hangjegyeket, Claude pedig parancsokkal. Mindkettő ugyanabba a dalba kerül, és az előzmények megmutatják, ki mit változtatott. Minden változtatás visszavonható, még az alkalmazás bezárása után is.\n\n• Piano roll, hangszerelési nézet klipekkel, jelölők, tempó- és ütemmutató-váltások\n• Akkordsáv és kíséret akkordokból (arpeggio, pengetés, basszus és más), dobrács\n• 12 beépített hangszín és dobkészlet, sampler a saját WAV-fájlokhoz, SoundFont (.sf2)\n• Keverő: buszok, küldések, EQ, kompresszor, zengető, delay, kórus, torzítás, szűrő, limiter, automatizálás\n• Felvétel: hang mikrofonról, hangjegyek MIDI-billentyűzetről vagy a számítógép billentyűzetéről, metronóm, beszámolás\n• MIDI- és hangfájlok importálása; exportálás WAV, MP3, MIDI formátumba és sávonként egy-egy WAV-fájlba\n• „daw” parancssor és MCP-szerver („daw mcp”): regisztrálja a Claude Code-ban vagy a Claude asztali alkalmazásban, és Claude beszélgetés közben szerkeszti a dalt\n• Felület 23 nyelven; felhasználói útmutató angolul és japánul\n• Nincs telemetria. Az alkalmazás nem csatlakozik az internethez; Claude parancsait csak ezen a számítógépen fogadja",
+  "features": [
+    "A képernyőn és a Claude által végzett szerkesztések ugyanabba a dalba kerülnek",
+    "Piano roll és hangszerelési nézet",
+    "Kíséret akkordokból és dobrács",
+    "Beépített hangszínek, sampler és SoundFont",
+    "Keverő, effektek és automatizálás",
+    "Felvétel mikrofonról és MIDI-billentyűzetről",
+    "MIDI, WAV és MP3 importálása és exportálása",
+    "MCP-szerver és parancssor",
+    "Visszavonási előzmények, amelyek az alkalmazás bezárása után is megmaradnak",
+    "23 megjelenítési nyelv"
+  ],
+  "keywords": ["DAW", "zenei produkció", "MIDI", "piano roll", "zeneszerzés", "zenekészítés", "zeneszerkesztő"]
+}

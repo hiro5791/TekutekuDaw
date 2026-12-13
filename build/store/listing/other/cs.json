@@ -1,0 +1,17 @@
+{
+  "short": "Hudební aplikace (DAW) pro Windows, kterou upravujete společně s Claude: piano roll, doprovod z akordů, bicí, mixér a nahrávání.",
+  "description": "V Tekuteku DAW můžete noty umisťovat na obrazovce a Claude je může umisťovat příkazy. Obojí jde do stejné skladby a historie ukazuje, kdo co změnil. Každou změnu lze vrátit zpět, i po zavření aplikace.\n\n• Piano roll, aranžérské zobrazení s klipy, značky, změny tempa a taktu\n• Akordová stopa a doprovod z akordů (arpeggio, brnkání, basa a další), mřížka pro bicí\n• 12 vestavěných zvuků a bicích, sampler pro vlastní soubory WAV, SoundFont (.sf2)\n• Mixér: sběrnice, sendy, EQ, kompresor, reverb, delay, chorus, drive, filtr, limiter, automatizace\n• Nahrávání: zvuk z mikrofonu, noty z MIDI klávesnice nebo z klávesnice PC, metronom, předtakt\n• Import souborů MIDI a zvukových souborů; export do WAV, MP3, MIDI a jednoho WAV pro každou stopu\n• Příkazový řádek „daw“ a server MCP („daw mcp“): zaregistrujte ho v Claude Code nebo v desktopové aplikaci Claude a Claude bude upravovat skladbu, zatímco spolu mluvíte\n• Rozhraní ve 23 jazycích; uživatelská příručka v angličtině a japonštině\n• Žádná telemetrie. Aplikace se nepřipojuje k internetu; příkazy od Claude přijímá jen na tomto PC",
+  "features": [
+    "Úpravy z obrazovky i od Claude jdou do stejné skladby",
+    "Piano roll a aranžérské zobrazení",
+    "Doprovod z akordů a mřížka pro bicí",
+    "Vestavěné zvuky, sampler a SoundFont",
+    "Mixér, efekty a automatizace",
+    "Nahrávání z mikrofonu a MIDI klávesnice",
+    "Import a export MIDI, WAV a MP3",
+    "Server MCP a příkazový řádek",
+    "Historie úprav, kterou lze vracet i po zavření aplikace",
+    "23 jazyků rozhraní"
+  ],
+  "keywords": ["DAW", "hudební produkce", "MIDI", "piano roll", "skládání hudby", "tvorba hudby", "hudební software"]
+}

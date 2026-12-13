@@ -1,0 +1,17 @@
+{
+  "short": "Una aplicación de música (DAW) para Windows que editas junto con Claude: piano roll, acompañamiento a partir de acordes, batería, mezclador y grabación.",
+  "description": "En Tekuteku DAW tú colocas notas en la pantalla y Claude las coloca mediante comandos. Ambas van a la misma canción, y el historial muestra quién cambió qué. Todos los cambios se pueden deshacer, incluso después de cerrar la aplicación.\n\n• Piano roll, vista de arreglo con clips, marcadores, cambios de tempo y de compás\n• Pista de acordes y acompañamiento a partir de acordes (arpegio, rasgueo, bajo y más), cuadrícula de batería\n• 12 sonidos y baterías integrados, un sampler para tus propios archivos WAV, SoundFont (.sf2)\n• Mezclador: buses, envíos, EQ, compresor, reverberación, delay, chorus, saturación, filtro, limitador, automatización\n• Grabación: audio desde un micrófono, notas desde un teclado MIDI o el teclado del PC, metrónomo, cuenta previa\n• Importa archivos MIDI y de audio; exporta WAV, MP3, MIDI y un WAV por pista\n• Línea de comandos «daw» y un servidor MCP («daw mcp»): regístralo en Claude Code o en la aplicación de escritorio de Claude y Claude edita la canción mientras conversas\n• Interfaz en 23 idiomas; guía del usuario en inglés y japonés\n• Sin telemetría. La aplicación no se conecta a Internet; solo acepta comandos de Claude en este PC",
+  "features": [
+    "Los cambios hechos en pantalla y por Claude van a la misma canción",
+    "Piano roll y vista de arreglo",
+    "Acompañamiento a partir de acordes y cuadrícula de batería",
+    "Sonidos integrados, sampler y SoundFont",
+    "Mezclador, efectos y automatización",
+    "Grabación desde micrófono y teclado MIDI",
+    "Importación y exportación de MIDI, WAV y MP3",
+    "Servidor MCP y línea de comandos",
+    "Historial para deshacer que se conserva al cerrar la aplicación",
+    "23 idiomas de interfaz"
+  ],
+  "keywords": ["DAW", "producción musical", "MIDI", "piano roll", "componer música", "crear música", "software de música"]
+}

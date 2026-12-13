@@ -1,0 +1,17 @@
+{
+  "short": "Eine Musik-App (DAW) für Windows, die Sie gemeinsam mit Claude bearbeiten: Pianoroll, Begleitung aus Akkorden, Drums, Mixer und Aufnahme.",
+  "description": "Mit Tekuteku DAW setzen Sie Noten auf dem Bildschirm, und Claude setzt sie per Befehl. Beides landet im selben Song, und der Verlauf zeigt, wer was geändert hat. Jede Änderung lässt sich rückgängig machen, auch nachdem Sie die App geschlossen haben.\n\n• Pianoroll, Arrangement-Ansicht mit Clips, Marker, Tempo- und Taktartwechsel\n• Akkordspur und Begleitung aus Akkorden (Arpeggio, Strumming, Bass und mehr), Drum-Raster\n• 12 eingebaute Klänge und Drums, ein Sampler für eigene WAV-Dateien, SoundFont (.sf2)\n• Mixer: Busse, Sends, EQ, Kompressor, Hall, Delay, Chorus, Drive, Filter, Limiter, Automation\n• Aufnahme: Audio vom Mikrofon, Noten von einem MIDI-Keyboard oder der PC-Tastatur, Metronom, Einzähler\n• Import von MIDI- und Audiodateien; Export als WAV, MP3, MIDI und eine WAV pro Spur\n• Kommandozeile „daw“ und ein MCP-Server („daw mcp“): Registrieren Sie ihn in Claude Code oder der Claude-Desktop-App, dann bearbeitet Claude den Song, während Sie sich unterhalten\n• Oberfläche in 23 Sprachen; Benutzerhandbuch auf Englisch und Japanisch\n• Keine Telemetrie. Die App geht nicht online; Befehle von Claude nimmt sie nur auf diesem PC an",
+  "features": [
+    "Änderungen am Bildschirm und von Claude landen im selben Song",
+    "Pianoroll und Arrangement-Ansicht",
+    "Begleitung aus Akkorden und ein Drum-Raster",
+    "Eingebaute Klänge, Sampler und SoundFont",
+    "Mixer, Effekte und Automation",
+    "Aufnahme von Mikrofon und MIDI-Keyboard",
+    "Import und Export von MIDI, WAV und MP3",
+    "MCP-Server und Kommandozeile",
+    "Rückgängig-Verlauf, der das Schließen der App übersteht",
+    "23 Anzeigesprachen"
+  ],
+  "keywords": ["DAW", "Musikproduktion", "MIDI", "Pianoroll", "Komponieren", "Musik machen", "Songwriting"]
+}

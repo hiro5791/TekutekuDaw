@@ -1,0 +1,17 @@
+{
+  "short": "Claude ile birlikte düzenlediğiniz bir Windows müzik uygulaması (DAW): piyano rulosu, akorlardan eşlik, davul, mikser ve kayıt.",
+  "description": "Tekuteku DAW'da notaları ekranda siz yerleştirirsiniz, Claude da komutlarla yerleştirir. İkisi de aynı şarkıya girer ve geçmiş, kimin neyi değiştirdiğini gösterir. Her değişiklik, uygulamayı kapattıktan sonra bile geri alınabilir.\n\n• Piyano rulosu, klipli düzenleme görünümü, işaretçiler, tempo ve ölçü değişiklikleri\n• Akor kanalı ve akorlardan eşlik (arpej, ritim vuruşu, bas ve daha fazlası), davul ızgarası\n• 12 yerleşik ses ve davul, kendi WAV dosyalarınız için bir örnekleyici (sampler), SoundFont (.sf2)\n• Mikser: bus'lar, send'ler, EQ, kompresör, reverb, delay, chorus, drive, filtre, limiter, otomasyon\n• Kayıt: mikrofondan ses, MIDI klavyeden veya bilgisayar klavyesinden nota, metronom, giriş sayımı\n• MIDI ve ses dosyalarını içe aktarma; WAV, MP3, MIDI ve her kanal için ayrı WAV olarak dışa aktarma\n• \"daw\" komut satırı ve bir MCP sunucusu (\"daw mcp\"): Claude Code'a veya Claude masaüstü uygulamasına kaydedin, siz konuşurken Claude şarkıyı düzenlesin\n• 23 dilde arayüz; İngilizce ve Japonca kullanım kılavuzu\n• Telemetri yok. Uygulama internete bağlanmaz; Claude'dan gelen komutları yalnızca bu bilgisayarda kabul eder",
+  "features": [
+    "Ekrandan ve Claude'dan yapılan düzenlemeler aynı şarkıya girer",
+    "Piyano rulosu ve düzenleme görünümü",
+    "Akorlardan eşlik ve davul ızgarası",
+    "Yerleşik sesler, örnekleyici ve SoundFont",
+    "Mikser, efektler ve otomasyon",
+    "Mikrofondan ve MIDI klavyeden kayıt",
+    "MIDI, WAV ve MP3 içe ve dışa aktarma",
+    "MCP sunucusu ve komut satırı",
+    "Uygulama kapansa da korunan geri alma geçmişi",
+    "23 arayüz dili"
+  ],
+  "keywords": ["DAW", "müzik prodüksiyonu", "MIDI", "piyano rulosu", "beste yapma", "müzik yapma", "müzik programı"]
+}

@@ -1,0 +1,17 @@
+{
+  "short": "O aplicație muzicală (DAW) pentru Windows pe care o editați împreună cu Claude: piano roll, acompaniament din acorduri, tobe, mixer și înregistrare.",
+  "description": "În Tekuteku DAW plasați note pe ecran, iar Claude le plasează prin comenzi. Ambele ajung în aceeași piesă, iar istoricul arată cine ce a schimbat. Orice modificare poate fi anulată, chiar și după ce închideți aplicația.\n\n• Piano roll, vizualizare de aranjament cu clipuri, markere, schimbări de tempo și de măsură\n• Pistă de acorduri și acompaniament din acorduri (arpegiu, strum, bas și altele), grilă pentru tobe\n• 12 sunete și seturi de tobe incluse, un sampler pentru propriile fișiere WAV, SoundFont (.sf2)\n• Mixer: busuri, send-uri, EQ, compresor, reverb, delay, chorus, drive, filtru, limiter, automatizare\n• Înregistrare: audio de la microfon, note de la o claviatură MIDI sau de la tastatura PC-ului, metronom, numărătoare\n• Import de fișiere MIDI și audio; export în WAV, MP3, MIDI și câte un WAV pentru fiecare pistă\n• Linie de comandă „daw” și un server MCP („daw mcp”): înregistrați-l în Claude Code sau în aplicația desktop Claude, iar Claude editează piesa în timp ce discutați\n• Interfață în 23 de limbi; ghid de utilizare în engleză și japoneză\n• Fără telemetrie. Aplicația nu se conectează la internet; acceptă comenzile lui Claude doar pe acest PC",
+  "features": [
+    "Editările de pe ecran și cele de la Claude ajung în aceeași piesă",
+    "Piano roll și vizualizare de aranjament",
+    "Acompaniament din acorduri și grilă pentru tobe",
+    "Sunete incluse, sampler și SoundFont",
+    "Mixer, efecte și automatizare",
+    "Înregistrare de la microfon și claviatură MIDI",
+    "Import și export MIDI, WAV și MP3",
+    "Server MCP și linie de comandă",
+    "Istoric de anulare păstrat după închiderea aplicației",
+    "23 de limbi de afișare"
+  ],
+  "keywords": ["DAW", "producție muzicală", "MIDI", "piano roll", "compoziție", "creare muzică", "program muzical"]
+}

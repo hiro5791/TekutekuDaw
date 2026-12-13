@@ -1,0 +1,17 @@
+{
+  "short": "Aplikasi musik (DAW) untuk Windows yang Anda edit bersama Claude: piano roll, iringan dari akor, drum, mixer, dan rekaman.",
+  "description": "Di Tekuteku DAW, Anda menempatkan not di layar dan Claude menempatkannya lewat perintah. Keduanya masuk ke lagu yang sama, dan riwayat menunjukkan siapa mengubah apa. Setiap perubahan dapat dibatalkan, bahkan setelah aplikasi ditutup.\n\n• Piano roll, tampilan aransemen dengan klip, penanda, perubahan tempo dan birama\n• Trek akor dan iringan dari akor (arpeggio, strum, bas, dan lainnya), grid drum\n• 12 suara dan drum bawaan, sampler untuk file WAV Anda sendiri, SoundFont (.sf2)\n• Mixer: bus, send, EQ, kompresor, reverb, delay, chorus, drive, filter, limiter, otomasi\n• Rekaman: audio dari mikrofon, not dari keyboard MIDI atau keyboard PC, metronom, hitungan awal\n• Impor file MIDI dan audio; ekspor WAV, MP3, MIDI, dan satu WAV per trek\n• Baris perintah daw dan server MCP (daw mcp): daftarkan di Claude Code atau aplikasi desktop Claude, lalu Claude mengedit lagu sambil Anda mengobrol\n• Antarmuka dalam 23 bahasa; panduan pengguna dalam bahasa Inggris dan Jepang\n• Tanpa telemetri. Aplikasi tidak terhubung ke internet; perintah dari Claude hanya diterima di PC ini",
+  "features": [
+    "Edit dari layar dan dari Claude masuk ke lagu yang sama",
+    "Piano roll dan tampilan aransemen",
+    "Iringan dari akor dan grid drum",
+    "Suara bawaan, sampler, dan SoundFont",
+    "Mixer, efek, dan otomasi",
+    "Rekaman dari mikrofon dan keyboard MIDI",
+    "Impor dan ekspor MIDI, WAV, dan MP3",
+    "Server MCP dan baris perintah",
+    "Riwayat urungkan yang tetap ada setelah aplikasi ditutup",
+    "23 bahasa tampilan"
+  ],
+  "keywords": ["DAW", "produksi musik", "MIDI", "piano roll", "membuat lagu", "aplikasi musik", "aransemen musik"]
+}

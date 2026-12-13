@@ -1,0 +1,17 @@
+{
+  "short": "Une application de musique (DAW) pour Windows que vous modifiez avec Claude : piano roll, accompagnement à partir d'accords, batterie, table de mixage et enregistrement.",
+  "description": "Avec Tekuteku DAW, vous placez des notes à l'écran et Claude en place par des commandes. Les deux vont dans le même morceau, et l'historique indique qui a changé quoi. Chaque modification peut être annulée, même après la fermeture de l'application.\n\n• Piano roll, vue d'arrangement avec clips, marqueurs, changements de tempo et de mesure\n• Piste d'accords et accompagnement à partir d'accords (arpège, grattage, basse et plus), grille de batterie\n• 12 sons et batteries intégrés, un sampler pour vos propres fichiers WAV, SoundFont (.sf2)\n• Table de mixage : bus, départs, EQ, compresseur, réverbération, delay, chorus, saturation, filtre, limiteur, automation\n• Enregistrement : audio depuis un micro, notes depuis un clavier MIDI ou le clavier du PC, métronome, décompte\n• Import de fichiers MIDI et audio ; export en WAV, MP3, MIDI et un WAV par piste\n• Ligne de commande « daw » et serveur MCP (« daw mcp ») : enregistrez-le dans Claude Code ou l'application de bureau Claude, et Claude modifie le morceau pendant que vous discutez\n• Interface en 23 langues ; guide de l'utilisateur en anglais et en japonais\n• Aucune télémétrie. L'application ne se connecte pas à Internet ; elle n'accepte les commandes de Claude que sur ce PC",
+  "features": [
+    "Les modifications faites à l'écran et par Claude vont dans le même morceau",
+    "Piano roll et vue d'arrangement",
+    "Accompagnement à partir d'accords et grille de batterie",
+    "Sons intégrés, sampler et SoundFont",
+    "Table de mixage, effets et automation",
+    "Enregistrement depuis un micro et un clavier MIDI",
+    "Import et export MIDI, WAV et MP3",
+    "Serveur MCP et ligne de commande",
+    "Historique d'annulation conservé après la fermeture de l'application",
+    "23 langues d'affichage"
+  ],
+  "keywords": ["DAW", "production musicale", "MIDI", "piano roll", "composition", "création musicale", "logiciel de musique"]
+}

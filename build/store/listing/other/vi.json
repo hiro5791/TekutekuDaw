@@ -1,0 +1,17 @@
+{
+  "short": "Ứng dụng làm nhạc (DAW) cho Windows mà bạn chỉnh sửa cùng Claude: piano roll, đệm từ hợp âm, trống, mixer và thu âm.",
+  "description": "Trong Tekuteku DAW, bạn đặt nốt trên màn hình, còn Claude đặt nốt bằng lệnh. Cả hai đều vào cùng một bài hát, và lịch sử cho biết ai đã thay đổi gì. Mọi thay đổi đều có thể hoàn tác, kể cả sau khi đóng ứng dụng.\n\n• Piano roll, chế độ xem phối khí với các clip, điểm đánh dấu, thay đổi tempo và nhịp\n• Track hợp âm và phần đệm từ hợp âm (arpeggio, quạt dây, bass và nhiều kiểu khác), lưới trống\n• 12 âm sắc và bộ trống có sẵn, sampler cho các tệp WAV của riêng bạn, SoundFont (.sf2)\n• Mixer: bus, send, EQ, compressor, reverb, delay, chorus, drive, bộ lọc, limiter, automation\n• Thu âm: âm thanh từ micro, nốt nhạc từ bàn phím MIDI hoặc bàn phím máy tính, máy đếm nhịp, đếm vào\n• Nhập tệp MIDI và tệp âm thanh; xuất WAV, MP3, MIDI và một tệp WAV cho mỗi track\n• Dòng lệnh daw và máy chủ MCP (daw mcp): đăng ký trong Claude Code hoặc ứng dụng Claude trên máy tính, Claude sẽ chỉnh sửa bài hát trong lúc bạn trò chuyện\n• Giao diện 23 ngôn ngữ; hướng dẫn sử dụng bằng tiếng Anh và tiếng Nhật\n• Không có telemetry. Ứng dụng không kết nối Internet; chỉ nhận lệnh của Claude trên máy tính này",
+  "features": [
+    "Chỉnh sửa trên màn hình và từ Claude đều vào cùng một bài hát",
+    "Piano roll và chế độ xem phối khí",
+    "Đệm từ hợp âm và lưới trống",
+    "Âm sắc có sẵn, sampler và SoundFont",
+    "Mixer, hiệu ứng và automation",
+    "Thu âm từ micro và bàn phím MIDI",
+    "Nhập và xuất MIDI, WAV và MP3",
+    "Máy chủ MCP và dòng lệnh",
+    "Lịch sử hoàn tác vẫn còn sau khi đóng ứng dụng",
+    "23 ngôn ngữ hiển thị"
+  ],
+  "keywords": ["DAW", "sản xuất âm nhạc", "MIDI", "piano roll", "sáng tác nhạc", "làm nhạc", "phần mềm làm nhạc"]
+}
