@@ -1,0 +1,4 @@
+# GitHub のリポジトリのページに「Sponsor」ボタンを出す。
+# アプリの「開発を支援する」と同じアカウントにする (src/Daw.Core/SupportLinks.cs)。
+github: [hiro5791]
+ko_fi: hiro5791

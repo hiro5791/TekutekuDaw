@@ -108,7 +108,46 @@ public partial class MainWindow
         var help = Top("menu.help");
         string? manual = FindManual();
         Add(help, "menu.manual", () => Process.Start(new ProcessStartInfo(manual!) { UseShellExecute = true }), "F1", enabled: manual != null);
+        Add(help, "menu.support", ShowSupportDialog, enabled: SupportLinks.Available.Count > 0);
         Add(help, "menu.about", () => MessageBox.Show(this, Loc.T("menu.aboutText", typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? ""), Loc.T("app.name")));
+    }
+
+    /// <summary>
+    /// 開発を支援する：寄付を受け付けるサービスを並べ、押したサービスのページをブラウザで開く（HexEditor にならう）。
+    /// アプリはページを開くだけで、支払いの情報は扱わない。開けなければ URL をクリップボードに写して知らせる。
+    /// </summary>
+    void ShowSupportDialog()
+    {
+        var body = new StackPanel { Margin = new Thickness(20), MaxWidth = 460 };
+        body.Children.Add(new TextBlock { Text = Loc.T("support.body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+        var dialog = new Window
+        {
+            Title = Loc.T("support.title"),
+            Content = body,
+            Owner = this,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
+        Uri? chosen = null;
+        foreach (var link in SupportLinks.Available)
+        {
+            var b = new Button { Content = link.Name, MinWidth = 240, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 6), ToolTip = link.Url.AbsoluteUri };
+            b.Click += (_, _) => { chosen = link.Url; dialog.Close(); };
+            body.Children.Add(b);
+        }
+        var close = new Button { Content = Loc.T("support.close"), IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        close.Click += (_, _) => dialog.Close();
+        body.Children.Add(close);
+        dialog.ShowDialog();
+        if (chosen is null) return;
+        try { Process.Start(new ProcessStartInfo(chosen.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Clipboard.SetText(chosen.AbsoluteUri);
+            StatusText.Text = Loc.T("support.urlCopied");
+        }
     }
 
     /// <summary>いまの状態（選んでいるトラック、元に戻せるか）に合わせて作り直す。開いている途中は触らない。</summary>

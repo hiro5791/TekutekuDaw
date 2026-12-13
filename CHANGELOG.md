@@ -6,6 +6,10 @@ The release workflow uses the section for the tagged version as the release note
 
 ## [Unreleased]
 
+### Added
+
+- Help > Support development: opens the GitHub Sponsors or Ko-fi page in the browser. The app shows it only in this menu and handles no payment details; every feature stays free.
+
 ## [0.1.0] - 2026-12-13
 
 First release.
