@@ -37,6 +37,10 @@
         <WrapPanel DockPanel.Dock="Top" Margin="8,8,8,0">
             <Button x:Name="PlayBtn" Click="Play_Click" FontWeight="Bold" />
             <Button x:Name="StopBtn" Click="Stop_Click" />
+            <Button x:Name="RecBtn" Click="Rec_Click" FontWeight="Bold" Foreground="#C62828" />
+            <ToggleButton x:Name="MetroBtn" Click="Metro_Click" Margin="0,0,6,6" Padding="8,3" />
+            <ToggleButton x:Name="KeysBtn" Click="Keys_Click" Margin="0,0,6,6" Padding="8,3" />
+            <Button x:Name="RecSetBtn" Click="RecSettings_Click" />
             <Border Style="{StaticResource Sep}" />
             <TextBlock x:Name="TempoLabel" Style="{StaticResource Label}" />
             <TextBox x:Name="TempoBox" Width="52" LostFocus="TempoBox_Commit" KeyDown="Box_KeyDown" />

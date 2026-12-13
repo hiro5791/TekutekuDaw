@@ -35,6 +35,21 @@ public class Clip
     /// <summary>0 ならループしない。0 より大きければ、先頭からこの長さの中身を Length いっぱいまで繰り返す</summary>
     public double Loop { get; set; }
     public List<Note> Notes { get; set; } = [];
+    /// <summary>録音・読み込んだ音声のファイル（曲のフォルダからの相対パス）。あれば音の代わりにこれを鳴らす</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Audio { get; set; }
+    /// <summary>音声のどこから鳴らすか（秒）。クリップの先頭でこの位置が鳴る</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double Offset { get; set; }
+    /// <summary>音声の音量（dB）</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double Gain { get; set; }
+    /// <summary>フェードイン・フェードアウト（秒）</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double FadeIn { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double FadeOut { get; set; }
+    [JsonIgnore] public bool IsAudio => Audio != null;
     [JsonIgnore] public double End => Start + Length;
     [JsonIgnore] public double SourceLength => Loop > 0 ? Loop : Length;
 
@@ -97,6 +112,8 @@ public class Track
     /// <summary>音ごとに1回ずつ（ループの繰り返しを除く）。</summary>
     public IEnumerable<PlacedNote> Sources() => Placed().Where(n => !n.Ghost);
 
+    /// <summary>オーディオトラック（録音した音声を置くトラック）</summary>
+    [JsonIgnore] public bool IsAudio => Instrument == "audio";
     [JsonIgnore] public bool IsDrums => Instrument == "drums" || (Instrument is "sample" or "sf2" && Source?.Drums == true);
 }
 
@@ -169,7 +186,8 @@ public class Project
 
     /// <summary>鳴る音のうち、いちばん後ろの終わり（拍）。</summary>
     [JsonIgnore]
-    public double NotesEnd => Tracks.SelectMany(t => t.Placed()).Select(n => n.End).DefaultIfEmpty(0).Max();
+    public double NotesEnd => Tracks.SelectMany(t => t.Placed()).Select(n => n.End)
+        .Concat(Tracks.SelectMany(t => t.Clips).Where(c => c.IsAudio).Select(c => c.End)).DefaultIfEmpty(0).Max();
 
     // ---- 小節 ----
 
@@ -192,6 +210,14 @@ public class Project
     }
 
     public BarInfo BarAt(double beat) => Bars(Math.Max(0, beat)).Last(b => b.Start <= Math.Max(0, beat) + Eps);
+
+    /// <summary>beat から bars 小節ぶん先の位置（拍子が途中で変わっても小節で数える）。</summary>
+    public double AddBars(double beat, double bars)
+    {
+        int whole = (int)Math.Floor(bars);
+        for (int k = 0; k < whole; k++) beat += BarAt(beat).Length;
+        return beat + (bars - whole) * BarAt(beat).Length;
+    }
 
     public double BarStart(int bar)
     {

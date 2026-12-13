@@ -47,7 +47,7 @@ public static class ArrangePainter
         for (int ti = 0; ti < p.Tracks.Count; ti++)
         {
             var t = p.Tracks[ti];
-            foreach (var c in t.Clips) DrawClip(dc, t, ti, c, L, c.Id == selClipId);
+            foreach (var c in t.Clips) DrawClip(dc, t, ti, c, L, c.Id == selClipId, p);
         }
         // オートメーション：トラックの行の上に、値の変化を線で重ねる（行の高さを最小〜最大に当てる）
         for (int ti = 0; ti < p.Tracks.Count; ti++)
@@ -84,7 +84,7 @@ public static class ArrangePainter
     public static Rect ClipRect(ArrangeLayout L, int trackIndex, Clip c) =>
         new(L.X(c.Start) + 1, L.Y(trackIndex) + 3, Math.Max(4, c.Length * L.PxPerBeat - 2), L.TrackH - 6);
 
-    static void DrawClip(DrawingContext dc, Track t, int ti, Clip c, ArrangeLayout L, bool selected)
+    static void DrawClip(DrawingContext dc, Track t, int ti, Clip c, ArrangeLayout L, bool selected, Project p)
     {
         var col = Theme.TrackBrush(ti);
         var r = ClipRect(L, ti, c);
@@ -94,6 +94,7 @@ public static class ArrangePainter
         string name = string.IsNullOrEmpty(c.Name) ? t.Name : c.Name;
         dc.DrawText(Theme.Ft(c.Loop > 0 ? "⟳ " + name : name, 10.5, Theme.TextLight, true), new Point(r.X + 4, r.Y));
 
+        if (c.IsAudio) DrawWave(dc, c, r, L, p, Tint(col, 0xFF));
         var notes = c.Expand().ToList();
         if (notes.Count > 0)
         {
@@ -112,6 +113,36 @@ public static class ArrangePainter
             for (double b = c.Loop; b < c.Length - 1e-9; b += c.Loop)
                 dc.DrawLine(Theme.Dash, new Point(L.X(c.Start + b), r.Y + 15), new Point(L.X(c.Start + b), r.Bottom));
         dc.Pop();
+    }
+
+    /// <summary>音声のクリップの波形。</summary>
+    static void DrawWave(DrawingContext dc, Clip c, Rect r, ArrangeLayout L, Project p, Brush brush)
+    {
+        AudioCache.Audio au;
+        try { au = AudioCache.Load(Synth.Resolve(p.BaseDir, c.Audio!)); }
+        catch (DawException) { dc.DrawText(Theme.Ft(Loc.T("ui.audioMissing"), 10, Brushes.Firebrick, false), new Point(r.X + 4, r.Y + 18)); return; }
+        var pk = AudioCache.Peaks(au);
+        var tm = new TempoMap(p);
+        double s0 = tm.Seconds(c.Start), g = Math.Pow(10, c.Gain / 20);
+        double mid = r.Y + 16 + (r.Height - 17) / 2, half = (r.Height - 19) / 2;
+        var geo = new StreamGeometry();
+        using (var ctx = geo.Open())
+        {
+            int Idx(double x) => (int)((tm.Seconds(Math.Max(0, L.BeatAt(x))) - s0 + c.Offset) * au.Rate / AudioCache.PeakStep);
+            int i0 = Idx(r.X);
+            for (double x = r.X; x < r.Right; x += 1)
+            {
+                int i1 = Idx(x + 1);
+                float v = 0;
+                for (int i = Math.Max(0, i0); i <= Math.Min(pk.Length - 1, i1); i++) v = Math.Max(v, pk[i]);
+                i0 = i1;
+                double h = Math.Max(0.5, Math.Min(1, Math.Sqrt(v * g)) * half);
+                ctx.BeginFigure(new Point(x, mid - h), false, false);
+                ctx.LineTo(new Point(x, mid + h), true, false);
+            }
+        }
+        geo.Freeze();
+        dc.DrawGeometry(null, new Pen(brush, 1), geo);
     }
 
     // ---- 左のトラック名の欄 ----

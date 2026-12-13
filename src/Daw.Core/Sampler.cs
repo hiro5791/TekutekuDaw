@@ -44,6 +44,23 @@ public static class AudioCache
     public record Audio(float[] L, float[] R, int Rate);
 
     static readonly Dictionary<string, (DateTime Time, Audio Data)> _cache = [];
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Audio, float[]> _peaks = [];
+
+    /// <summary>波形を描くための、PeakStep サンプルごとの左右の大きいほうの値。</summary>
+    public const int PeakStep = 256;
+    public static float[] Peaks(Audio au) => _peaks.GetValue(au, a =>
+    {
+        var pk = new float[a.L.Length / PeakStep + 1];
+        for (int i = 0; i < a.L.Length; i++)
+        {
+            float v = Math.Max(Math.Abs(a.L[i]), Math.Abs(a.R[i]));
+            if (v > pk[i / PeakStep]) pk[i / PeakStep] = v;
+        }
+        return pk;
+    });
+
+    /// <summary>読み込み済みのものを捨てる（録音で同じ名前のファイルを書き直したとき）</summary>
+    public static void Forget(string path) { lock (_cache) _cache.Remove(Path.GetFullPath(path)); }
 
     public static Audio Load(string path)
     {

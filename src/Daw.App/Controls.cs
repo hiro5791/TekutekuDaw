@@ -372,7 +372,7 @@ public class ArrangeControl : TimelineControl
         SelClipId = null;
         int ti = Layout.TrackAt(pt.Y);
         ClipSelected?.Invoke(ti >= 0 && ti < p.Tracks.Count ? p.Tracks[ti] : null, null);
-        if (e.ClickCount == 2 && ti >= 0 && ti < p.Tracks.Count)
+        if (e.ClickCount == 2 && ti >= 0 && ti < p.Tracks.Count && !p.Tracks[ti].IsAudio)
         {
             var bar = p.BarAt(beat);
             Apply(new JsonObject { ["op"] = "addClip", ["track"] = p.Tracks[ti].Id, ["start"] = bar.Start, ["length"] = bar.Length });

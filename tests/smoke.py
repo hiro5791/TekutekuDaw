@@ -356,6 +356,42 @@ check("エフェクトを外すとそのオートメーションも消える", a
 out = daw("automation-list").stdout
 check("daw automation-list に出る", "send:" in out, out)
 
+# 録音・音声のクリップ
+import wave as _wave, json as _json
+src = Path(tempfile.mkdtemp(prefix="daw_src_")) / "tone.wav"   # 曲のフォルダの外
+_r = 44100
+_x = (np.sin(2 * np.pi * 440 * np.arange(_r * 3) / _r) * 0.5 * 32767).astype(np.int16)
+with _wave.open(str(src), "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(_r); w.writeframes(_x.tobytes())
+daw("new", TMP / "rec.tkd.json", "--bpm", 60)
+ENV["TEKUTEKU_PROJECT"] = str(TMP / "rec.tkd.json")
+daw("import-audio", "--file", src, "--at", "2:1")
+st = state()
+c = st["tracks"][0]["clips"][0]
+check("音声を読み込むとオーディオトラックと曲のフォルダの写しができる", st["tracks"][0]["instrument"] == "audio" and (TMP / "rec.files" / "tone.wav").exists() and abs(c["length"] - 3) < 0.01, c)
+daw("split-clip", "--clip", c["id"], "--at", "2:2")
+daw("set-clip", "--clip", c["id"], "--gain", "-6")
+daw("export", "wav", wav)
+x, rate = load_wav(wav)
+g1, g2, g0 = rms(x, rate, 4.3, 4.7), rms(x, rate, 5.3, 5.7), rms(x, rate, 2.0, 3.5)
+check("音声は置いた位置から鳴り、音量 -6 dB で半分になる", g0 < 0.001 and abs(g1 / g2 - 0.5) < 0.03, (g0, g1, g2))
+right = state()["tracks"][0]["clips"][1]
+check("分けた後ろのクリップは音声の 1 秒目から", abs(right.get("offset", 0) - 1) < 0.001, right)
+daw("trim-clip", "--clip", right["id"], "--start", "2:3")
+right = state()["tracks"][0]["clips"][1]
+check("左端を詰めると音声の位置もずらす", abs(right.get("offset", 0) - 2) < 0.001 and right["start"] == 6, right)
+daw("import-audio", "--file", src, "--track", "tone", "--at", "1:4", "--replace")
+cl = state()["tracks"][0]["clips"]
+check("上書きで重なった部分を切る", len(cl) == 2 and cl[0]["start"] == 3 and cl[1]["start"] == 6 and abs(cl[1].get("offset", 0) - 2) < 0.001 and cl[0]["length"] == 3, cl)
+r = daw("add-notes", "--track", "tone", "--notes", "C4:0:1", ok=False)
+check("オーディオトラックに音は置けない", r.returncode == 1, r.stderr)
+daw("add-track", "--name", "p", "--instrument", "piano")
+daw("op", _json.dumps({"op": "recordNotes", "track": "p", "notes": [{"pitch": 60, "start": 0.02, "length": 0.9, "velocity": 90}, {"pitch": 64, "start": 1.01, "length": 0.5, "velocity": 70}]}))
+notes = [n for c in state()["tracks"][1]["clips"] for n in c["notes"]]
+check("鍵盤の録音で音が入る（置いた人はあなた）", len(notes) == 2 and all(n["by"] == "user" for n in notes), notes)
+out = daw("devices").stdout
+check("daw devices が動く", len(out.splitlines()) >= 3, out)
+
 print()
 print("すべて OK" if not failures else f"NG {len(failures)}件: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

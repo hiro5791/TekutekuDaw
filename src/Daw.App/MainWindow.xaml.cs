@@ -66,7 +66,7 @@ public partial class MainWindow : Window
         Headers.TrackSelected += t => { _trackId = t.Id; RefreshAll(); };
         Headers.TrackMenuRequested += ShowTrackMenu;
         Arrange.ClipSelected += (t, _) => { if (t != null) { _trackId = t.Id; RefreshAll(); } };
-        Arrange.ClipOpenRequested += (t, c) => { _trackId = t.Id; SetView("roll"); Reveal(c.Start); };
+        Arrange.ClipOpenRequested += (t, c) => { if (c.IsAudio) return; _trackId = t.Id; SetView("roll"); Reveal(c.Start); };
         Arrange.ClipMenuRequested += ShowClipMenu;
 
         _mixer = new MixerView(MixerPanel, this)
@@ -81,7 +81,8 @@ public partial class MainWindow : Window
         Session.Changed += () => { if (_player.IsPlaying) { _refreshTimer.Stop(); _refreshTimer.Start(); } };
         Session.Changed += RefreshAll;
         Loc.Changed += ApplyLanguage;
-        _player.Stopped += () => Dispatcher.BeginInvoke(UpdatePlayState);
+        _player.Stopped += () => Dispatcher.BeginInvoke(() => { if (IsRecording && !_player.IsPlaying) StatusText.Text = StopRecording(); UpdatePlayState(); });
+        InitRecording();
         _timer.Tick += (_, _) => UpdatePlayhead();
 
         _api = new ApiServer(this);
@@ -131,6 +132,7 @@ public partial class MainWindow : Window
         HistoryLabel.Text = Loc.T("ui.history");
         VelocityLabel.Text = Loc.T("ui.velocity");
         ApiText.Text = Loc.T(_apiOn ? "ui.apiOn" : "ui.apiOff", ApiServer.Port);
+        ApplyRecordLanguage();
 
         int li = LengthCombo.SelectedIndex < 0 ? 2 : LengthCombo.SelectedIndex;
         LengthCombo.ItemsSource = LengthKeys.Select(k => Loc.T(k)).ToList();
@@ -162,8 +164,8 @@ public partial class MainWindow : Window
         InstrumentCombo.ItemsSource = Synth.AllKinds.Select(k =>
             k is "sample" or "sf2" && sel?.Source?.Kind == k ? Synth.DisplayName(k + "Set") + (Synth.DisplayName(k + "Set").EndsWith('：') ? "" : " ") + Synth.TrackSoundName(new Track { Instrument = k, Source = sel.Source }) : Synth.DisplayName(k)).ToList();
         InstrumentCombo.SelectedIndex = sel == null ? -1 : Array.IndexOf(Synth.AllKinds, sel.Instrument);
-        InstrumentCombo.IsEnabled = sel != null;
-        SoundBtn.IsEnabled = sel != null && sel.Instrument != "drums";
+        InstrumentCombo.IsEnabled = sel != null && !sel.IsAudio;
+        SoundBtn.IsEnabled = sel != null && sel.Instrument != "drums" && !sel.IsAudio;
         LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T(_view == "mixer" ? "ui.hintMixer" : _view == "arrange" ? "ui.hintArrange" : sel?.IsDrums == true ? "ui.hintDrums" : "ui.hint");
         if (_view == "mixer") _mixer.Build(p, _trackId);
 
@@ -248,6 +250,8 @@ public partial class MainWindow : Window
     {
         if (!_player.IsPlaying) { UpdatePlayState(); return; }
         if (_view == "mixer") _mixer.UpdateMeters(_player.Meters, _player.MeterBlock);
+        UpdateRecording();
+        if (!_player.IsPlaying) return;
         double beat = _player.PositionBeat;
         double xr = Roll.Layout.X(beat), xa = Arrange.Layout.X(beat);
         RollPlayhead.Margin = new Thickness(xr, 0, 0, 0);
@@ -261,7 +265,8 @@ public partial class MainWindow : Window
 
     public double Play(double? fromBeat = null)
     {
-        _player.Play(Session.Project, fromBeat ?? _cursor);
+        if (IsRecording) return 0;
+        _player.Play(Session.Project, fromBeat ?? _cursor, PlayOpts(false));
         if (_player.Warnings.Count > 0) StatusText.Text = Loc.T("msg.renderWarn", string.Join(" / ", _player.Warnings));
         RollPlayhead.Visibility = Visibility.Visible;
         ArrPlayhead.Visibility = Visibility.Visible;
@@ -271,6 +276,7 @@ public partial class MainWindow : Window
 
     public void StopPlayback()
     {
+        if (IsRecording) { StatusText.Text = StopRecording(); return; }
         _player.Stop();
         UpdatePlayState();
         UpdateCursor();
@@ -323,6 +329,15 @@ public partial class MainWindow : Window
                 return new JsonObject { ["ok"] = true, ["seconds"] = Math.Round(Play(from), 1) };
             }
             case "/stop": StopPlayback(); return Ok("");
+            case "/record":
+            {
+                double? from = body["from"] is JsonNode f ? Pos(f) : null;
+                return Ok(StartRecording(from, body["track"]?.ToString(), body["seconds"]?.GetValue<double>(), body["bars"]?.GetValue<double>()));
+            }
+            case "/record/stop": return Ok(IsRecording ? StopRecording() : _lastRecMessage ?? "");
+            case "/metronome": return Ok(SetMetronome(body["on"]?.GetValue<bool>() ?? !_settings.Metronome));
+            case "/devices": return DevicesJson();
+            case "/rec-settings": return Ok(SetRecordSettings(body));
             case "/status":
                 return new JsonObject
                 {
@@ -330,6 +345,7 @@ public partial class MainWindow : Window
                     ["position"] = Session.Project.FormatPos(_player.IsPlaying ? _player.PositionBeat : _cursor),
                     ["beat"] = Math.Round(_player.IsPlaying ? _player.PositionBeat : _cursor, 2),
                     ["error"] = _player.LastError, ["view"] = _view, ["track"] = SelectedTrack?.Name,
+                    ["recording"] = IsRecording, ["lastRecording"] = _lastRecMessage, ["metronome"] = _settings.Metronome,
                     ["language"] = Loc.Lang,
                 };
             case "/select": return Ok(SelectTrack(body["track"]?.ToString() ?? ""));
@@ -397,9 +413,26 @@ public partial class MainWindow : Window
 
     void AddTrack_Click(object sender, RoutedEventArgs e)
     {
-        if (!Apply(new JsonObject { ["op"] = "addTrack" })) return;
-        _trackId = Session.Project.Tracks.LastOrDefault()?.Id;
-        RefreshAll();
+        var menu = new ContextMenu { PlacementTarget = AddTrackBtn };
+        void Add(JsonObject op)
+        {
+            if (!Apply(op)) return;
+            _trackId = Session.Project.Tracks.LastOrDefault()?.Id;
+            RefreshAll();
+        }
+        Item(menu, Loc.T("ui.addInstrumentTrack"), () => Add(new JsonObject { ["op"] = "addTrack" }));
+        Item(menu, Loc.T("ui.addAudioTrack"), () => Add(new JsonObject { ["op"] = "addTrack", ["instrument"] = "audio", ["name"] = Loc.T("track.audio", Session.Project.Tracks.Count(t => t.IsAudio) + 1) }));
+        Item(menu, Loc.T("ui.importAudio"), ImportAudio);
+        menu.IsOpen = true;
+    }
+
+    void ImportAudio()
+    {
+        var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileAudio") + "|*.wav;*.mp3;*.aiff;*.aif;*.flac" };
+        if (dlg.ShowDialog(this) != true) return;
+        var op = new JsonObject { ["op"] = "addAudio", ["file"] = dlg.FileName, ["start"] = _cursor };
+        if (SelectedTrack is { IsAudio: true } t) { op["track"] = t.Id; op["replace"] = true; }
+        if (Apply(op)) RefreshAll();
     }
 
     void Box_KeyDown(object sender, KeyEventArgs e)
@@ -623,11 +656,29 @@ public partial class MainWindow : Window
     void ShowClipMenu(Track t, Clip c, double beat)
     {
         var menu = new ContextMenu();
-        Item(menu, Loc.T("ui.openInRoll"), () => { _trackId = t.Id; SetView("roll"); Reveal(c.Start); });
+        if (!c.IsAudio) Item(menu, Loc.T("ui.openInRoll"), () => { _trackId = t.Id; SetView("roll"); Reveal(c.Start); });
         Item(menu, Loc.T("ui.duplicate"), () => Apply(new JsonObject { ["op"] = "duplicateClip", ["clip"] = c.Id }));
         if (beat > c.Start && beat < c.End)
             Item(menu, Loc.T("ui.splitHere", Session.Project.FormatPos(beat)), () => Apply(new JsonObject { ["op"] = "splitClip", ["clip"] = c.Id, ["at"] = beat }));
-        if (c.Loop > 0)
+        if (c.IsAudio)
+        {
+            Item(menu, Loc.T("ui.clipGain"), () =>
+            {
+                string? v = Ask("ui.clipGainTitle", "ui.clipGainPrompt", Loc.N(c.Gain));
+                if (v != null && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double g))
+                    Apply(new JsonObject { ["op"] = "setClip", ["clip"] = c.Id, ["gain"] = g });
+            });
+            Item(menu, Loc.T("ui.clipFade"), () =>
+            {
+                string? v = Ask("ui.clipFadeTitle", "ui.clipFadePrompt", $"{Loc.N(c.FadeIn)} {Loc.N(c.FadeOut)}");
+                var parts = v?.Split([' ', ',', '/'], StringSplitOptions.RemoveEmptyEntries) ?? [];
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                if (parts.Length == 2 && double.TryParse(parts[0], ci, out double fi) && double.TryParse(parts[1], ci, out double fo))
+                    Apply(new JsonObject { ["op"] = "setClip", ["clip"] = c.Id, ["fadeIn"] = fi, ["fadeOut"] = fo });
+                else if (v != null) StatusText.Text = Loc.T("err.fadeFormat");
+            });
+        }
+        else if (c.Loop > 0)
             Item(menu, Loc.T("ui.loopOff"), () => Apply(new JsonObject { ["op"] = "setClip", ["clip"] = c.Id, ["loop"] = 0 }));
         else
             Item(menu, Loc.T("ui.loopTwice"), () => Apply(new JsonObject { ["op"] = "setClip", ["clip"] = c.Id, ["repeat"] = 2 }));
@@ -694,7 +745,9 @@ public partial class MainWindow : Window
         base.OnPreviewKeyDown(e);
         if (Keyboard.FocusedElement is TextBox) return;
         bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
-        if (e.Key == Key.Space) { if (_player.IsPlaying) StopPlayback(); else Play(); e.Handled = true; }
+        if (KeyboardNote(e, true)) { e.Handled = true; return; }
+        if (e.Key == Key.Space) { if (_player.IsPlaying || IsRecording) StopPlayback(); else Play(); e.Handled = true; }
+        else if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.None) { Rec_Click(this, e); e.Handled = true; }
         else if (ctrl && e.Key == Key.Z) { Try(() => Session.Undo()); e.Handled = true; }
         else if (ctrl && e.Key == Key.Y) { Try(() => Session.Redo()); e.Handled = true; }
         else if (e.Key == Key.Home) { SetCursor(0); Reveal(0); e.Handled = true; }

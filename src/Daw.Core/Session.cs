@@ -191,6 +191,7 @@ public class Session
                     // sample・sf2 には、そのファイルが設定済みのときだけ戻せる（新しく設定するのは setSample・setSoundFont）
                     if (inst is "sample" or "sf2") { if (t.Source?.Kind != inst) throw new DawException(Loc.T("err.noSource")); }
                     else CheckInstrument(inst);
+                    if ((inst == "audio") != t.IsAudio && t.Clips.Count > 0) throw new DawException(Loc.T("err.trackKind", t.Name));
                     t.Instrument = inst;
                     changes.Add(Loc.T("chg.instrument", Synth.TrackSoundName(t)));
                 }
@@ -349,6 +350,7 @@ public class Session
             case "addClip":
             {
                 var t = p.FindTrack(J.Str(o, "track"));
+                if (t.IsAudio) throw new DawException(Loc.T("err.audioTrack", t.Name));
                 double start = NeedPos(o, "start");
                 double len = J.Num(o, "length") ?? p.BarAt(start).Length;
                 var c = new Clip { Id = p.NewId("c"), Name = J.Str(o, "name") ?? "", Start = start, Length = len };
@@ -362,6 +364,7 @@ public class Session
             {
                 var (t, c) = p.FindClip(J.Str(o, "clip"));
                 var dest = o["track"] != null ? p.FindTrack(J.Str(o, "track")) : t;
+                if (dest.IsAudio != c.IsAudio) throw new DawException(Loc.T("err.clipKind", dest.Name));
                 c.Start = Pos(o, "start") ?? c.Start;
                 ValidateClip(c);
                 t.Clips.Remove(c);
@@ -382,6 +385,7 @@ public class Session
             {
                 var (t, c) = p.FindClip(J.Str(o, "clip"));
                 var dest = o["track"] != null ? p.FindTrack(J.Str(o, "track")) : t;
+                if (dest.IsAudio != c.IsAudio) throw new DawException(Loc.T("err.clipKind", dest.Name));
                 int count = Math.Max(1, (int)(J.Num(o, "count") ?? 1));
                 double at = Pos(o, "start") ?? c.End;
                 for (int k = 0; k < count; k++)
@@ -403,6 +407,13 @@ public class Session
                 Materialize(c);
                 double cut = at - c.Start;
                 var right = new Clip { Id = p.NewId("c"), Name = c.Name, Start = at, Length = c.End - at };
+                if (c.IsAudio)
+                {
+                    var tm = new TempoMap(p);
+                    right.Audio = c.Audio; right.Gain = c.Gain; right.FadeOut = c.FadeOut;
+                    right.Offset = c.Offset + tm.Seconds(at) - tm.Seconds(c.Start);
+                    c.FadeOut = 0;
+                }
                 foreach (var n in c.Notes.Where(n => n.Start >= cut - Eps).ToList())
                 {
                     c.Notes.Remove(n);
@@ -413,6 +424,74 @@ public class Session
                 t.Clips.Add(right);
                 SortClips(t);
                 return Loc.T("op.splitClip", c.Id, P(at));
+            }
+            case "addAudio":
+            {
+                string stored = ImportFile(J.Str(o, "file") ?? throw Missing("file"));
+                var au = AudioCache.Load(Synth.Resolve(BaseDir, stored));
+                string baseName = Path.GetFileNameWithoutExtension(stored);
+                Track t;
+                if (o["track"] != null)
+                {
+                    t = p.FindTrack(J.Str(o, "track"));
+                    if (!t.IsAudio) throw new DawException(Loc.T("err.notAudioTrack", t.Name));
+                }
+                else
+                {
+                    string name = baseName;
+                    for (int k = 2; p.Tracks.Any(x => x.Name == name); k++) name = $"{baseName} {k}";
+                    t = new Track { Id = p.NewId("t"), Name = name, Instrument = "audio" };
+                    p.Tracks.Add(t);
+                }
+                double start = Pos(o, "start") ?? 0;
+                double offset = J.Num(o, "offset") ?? 0;
+                double sec = au.L.Length / (double)au.Rate - offset;
+                if (sec <= 0.01) throw new DawException(Loc.T("err.audioShort"));
+                var tm = new TempoMap(p);
+                double len = J.Num(o, "length") ?? tm.Beat(tm.Seconds(Math.Max(0, start)) + sec) - start;
+                var c = new Clip { Id = p.NewId("c"), Name = J.Str(o, "name") ?? baseName, Start = start, Length = len, Audio = stored, Offset = offset };
+                ValidateClip(c);
+                if (J.Bool(o, "replace") == true) CutAudio(t, c.Start, c.End);
+                CheckOverlap(t, c);
+                t.Clips.Add(c);
+                SortClips(t);
+                return Loc.T("op.addAudio", t.Name, P(c.Start), Loc.N(Math.Round(sec, 2)));
+            }
+            case "trimClip":
+            {
+                var (t, c) = p.FindClip(J.Str(o, "clip"));
+                double ns = Pos(o, "start") ?? c.Start, ne = Pos(o, "end") ?? c.End;
+                if (ne <= ns + Eps) throw new DawException(Loc.T("err.lengthRange"));
+                if (ns < -Eps) throw new DawException(Loc.T("err.startRange"));
+                double d = ns - c.Start;
+                if (c.IsAudio)
+                {
+                    var tm = new TempoMap(p);
+                    c.Offset += tm.Seconds(Math.Max(0, ns)) - tm.Seconds(c.Start);
+                }
+                else if (Math.Abs(d) > Eps)
+                {
+                    Materialize(c);
+                    c.Notes.RemoveAll(n => n.Start < d - Eps);
+                    foreach (var n in c.Notes) n.Start -= d;
+                }
+                c.Start = ns; c.Length = ne - ns;
+                ValidateClip(c);
+                CheckOverlap(t, c);
+                return Loc.T("op.trimClip", c.Id, P(c.Start), P(c.End));
+            }
+            case "recordNotes":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                if (o["notes"] is not JsonArray arr) throw Missing("notes");
+                if (J.Bool(o, "replace") == true && Pos(o, "from") is { } rf && Pos(o, "to") is { } rt) RemoveWhere(t, rf, rt, _ => true);
+                foreach (var item in arr)
+                {
+                    if (item is not JsonObject n) throw Missing("notes");
+                    PlaceNote(t, Pitch.FromNode(n["pitch"]), NeedPos(n, "start"), Math.Max(1 / 32.0, J.Num(n, "length") ?? 0.25),
+                        Math.Clamp((int)(J.Num(n, "velocity") ?? 100), 1, 127), "user");
+                }
+                return Loc.T("op.recordNotes", t.Name, arr.Count);
             }
             case "removeClip":
             {
@@ -425,6 +504,13 @@ public class Session
                 var (t, c) = p.FindClip(J.Str(o, "clip"));
                 var changes = new List<string>();
                 if (J.Str(o, "name") is { } name) { c.Name = name; changes.Add(Loc.T("chg.name", name)); }
+                if (c.IsAudio && (o["loop"] != null || o["repeat"] != null)) throw new DawException(Loc.T("err.audioLoop"));
+                if (!c.IsAudio && (o["gain"] != null || o["fadeIn"] != null || o["fadeOut"] != null || o["offset"] != null))
+                    throw new DawException(Loc.T("err.notAudioClip", c.Id));
+                if (J.Num(o, "gain") is { } gain) { c.Gain = Math.Clamp(gain, -60, 24); changes.Add(Loc.T("chg.gain", Loc.N(c.Gain))); }
+                if (J.Num(o, "fadeIn") is { } fi) { c.FadeIn = Math.Max(0, fi); changes.Add(Loc.T("chg.fadeIn", Loc.N(c.FadeIn))); }
+                if (J.Num(o, "fadeOut") is { } fo) { c.FadeOut = Math.Max(0, fo); changes.Add(Loc.T("chg.fadeOut", Loc.N(c.FadeOut))); }
+                if (J.Num(o, "offset") is { } off) { c.Offset = off; changes.Add(Loc.T("chg.offset", Loc.N(off))); }
                 if (J.Num(o, "loop") is { } lp)
                 {
                     if (lp <= 0) { Materialize(c); changes.Add(Loc.T("chg.loopOff")); }
@@ -482,6 +568,7 @@ public class Session
                 foreach (var t in tracks)
                 {
                     count += RemoveWhere(t, from, to, _ => true);
+                    CutAudio(t, from, to);
                     t.Clips.RemoveAll(c => c.Notes.Count == 0 && c.Start >= from - Eps && c.End <= to + Eps);
                 }
                 if (o["track"] == null) p.Chords.RemoveAll(c => c.Start >= from - Eps && c.Start < to - Eps);
@@ -923,6 +1010,7 @@ public class Session
 
     static void CheckInstrument(string inst)
     {
+        if (inst == "audio") return;
         if (!Synth.Instruments.Contains(inst))
             throw new DawException(Loc.T("err.instrument", inst, string.Join(", ", Synth.Instruments)));
     }
@@ -945,6 +1033,31 @@ public class Session
     {
         if (t.Clips.Any(x => x != c && c.Start < x.End - Eps && x.Start < c.End - Eps))
             throw new DawException(Loc.T("err.clipOverlap", t.Name));
+    }
+
+    /// <summary>音声のクリップから from〜to の部分を切り取る（録音で上書きするとき、範囲を消すとき）。</summary>
+    void CutAudio(Track t, double from, double to)
+    {
+        var tm = new TempoMap(Project);
+        foreach (var c in t.Clips.Where(c => c.IsAudio && c.Start < to - Eps && from < c.End - Eps).ToList())
+        {
+            if (c.Start >= from - Eps && c.End <= to + Eps) { t.Clips.Remove(c); continue; }
+            if (c.Start < from - Eps && c.End > to + Eps)
+            {
+                var right = CloneClip(c);
+                right.Start = to; right.Length = c.End - to; right.FadeIn = 0;
+                right.Offset = c.Offset + tm.Seconds(to) - tm.Seconds(c.Start);
+                c.Length = from - c.Start; c.FadeOut = 0;
+                t.Clips.Add(right);
+            }
+            else if (c.Start < from - Eps) { c.Length = from - c.Start; c.FadeOut = 0; }
+            else
+            {
+                c.Offset += tm.Seconds(to) - tm.Seconds(c.Start);
+                c.Length = c.End - to; c.Start = to; c.FadeIn = 0;
+            }
+        }
+        SortClips(t);
     }
 
     static void SortClips(Track t) => t.Clips.Sort((a, b) => a.Start.CompareTo(b.Start));
@@ -985,6 +1098,7 @@ public class Session
 
     Note PlaceNote(Track t, int pitch, double abs, double length, int vel, string by)
     {
+        if (t.IsAudio) throw new DawException(Loc.T("err.audioTrack", t.Name));
         if (abs < -Eps) throw new DawException(Loc.T("err.startRange"));
         abs = Math.Max(0, abs);
         var n = new Note { Id = Project.NewId("n"), Pitch = pitch, Length = length, Velocity = vel, By = by };
@@ -1041,6 +1155,7 @@ public class Session
     Clip CloneClip(Clip c) => new()
     {
         Id = Project.NewId("c"), Name = c.Name, Start = c.Start, Length = c.Length, Loop = c.Loop,
+        Audio = c.Audio, Offset = c.Offset, Gain = c.Gain, FadeIn = c.FadeIn, FadeOut = c.FadeOut,
         Notes = [.. c.Notes.Select(n => new Note { Id = Project.NewId("n"), Pitch = n.Pitch, Start = n.Start, Length = n.Length, Velocity = n.Velocity, By = n.By })],
     };
 

@@ -66,10 +66,20 @@ public static class Loc
     public static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 }
 
-/// <summary>アプリの設定（いまは言語だけ）。%APPDATA%\Tekuteku DAW\settings.json に置く。</summary>
+/// <summary>アプリの設定（言語と録音）。%APPDATA%\Tekuteku DAW\settings.json に置く。</summary>
 public class Settings
 {
     public string? Language { get; set; }
+    /// <summary>録音に使うマイク（機器の名前。無ければ Windows の既定）</summary>
+    public string? AudioInput { get; set; }
+    /// <summary>MIDI キーボード（機器の名前。無ければ最初に見つかったもの）</summary>
+    public string? MidiInput { get; set; }
+    /// <summary>再生・録音のときにメトロノームを鳴らす</summary>
+    public bool Metronome { get; set; }
+    /// <summary>録音の前に鳴らすカウントの小節数</summary>
+    public int CountIn { get; set; } = 1;
+    /// <summary>録音のずれの補正（ミリ秒）。録った音が遅れて置かれるときに増やす</summary>
+    public int LatencyMs { get; set; }
 
     static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tekuteku DAW", "settings.json");

@@ -136,6 +136,37 @@ Use automation to change a value during the song: raise the volume in the chorus
 
 Here the value stays at 0.8 until bar 9, then moves smoothly down to 0.2 by bar 13. "Add the current value at the cursor" inserts a line at the green cursor. You can automate volume, pan, send amounts and every effect setting. Automated values are drawn as purple lines on the track in the arrange view. An automated value follows its points instead of the slider.
 
+## Recording
+
+### Recording vocals
+
+1. Choose "+ Track" → "Audio track (for recording vocals)".
+2. Click where you want to start so the green cursor is there.
+3. Press "● Record" (or the R key). After a one-bar count-in the backing plays and the microphone is recorded. The status bar shows the input level; if it says "too loud", move a little away from the mic.
+4. Press "● Record" or Space again to stop. The take appears on the track as a waveform.
+
+Recording again over the same place replaces that part of the earlier take (use Undo if you prefer the old one). Takes are clips: move them, and right-click for "Split here", "Gain…" and "Fades…". The files go into the "songname.files" folder next to the song.
+
+Listen to the backing on headphones so it doesn't leak into the mic.
+
+### Recording what you play
+
+Select an instrument track and press "● Record": the notes you play go onto that track. Without a MIDI keyboard, press "⌨ Keys" to play with the PC keyboard.
+
+| Keys | Notes |
+|---|---|
+| A S D F G H J K | C D E F G A B C (white keys) |
+| W E T Y U | C# D# F# G# A# (black keys) |
+| Z / X | One octave down / up |
+
+Played notes are never exactly on the beat; "Quantize" afterwards tidies them up.
+
+### Metronome and recording settings
+
+"Metronome" plays a click during playback and recording (it is never exported). "Recording settings…" chooses the microphone, the MIDI keyboard, the count-in (none, 1 or 2 bars) and the latency correction. If your recorded vocals sound late against the backing, raise the correction by about 20 to 50.
+
+To place an audio file (WAV, MP3 and so on) at the cursor, choose "+ Track" → "Import an audio file…".
+
 ## Chord track and accompaniment
 
 The purple strip in the timeline header is the chord track. Writing the song's chords here lets you see the current chord while you write a melody.
@@ -188,6 +219,8 @@ Claude can also check its work by looking at a screenshot of the window (`daw sc
 | Ctrl+Z | Undo |
 | Ctrl+Y | Redo |
 | Delete | Delete the selected clip in the Arrange view |
+| R | Start or stop recording |
+| A–K, W–U, Z, X | Play notes while "⌨ Keys" is on |
 
 ## Language
 
@@ -221,6 +254,8 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 | `daw add-effect --track Vocal --type reverb --mix 0.2` | Add an effect (`--master` for the master) |
 | `daw send --track Piano --bus Reverb --level 0.3` | Send to the reverb bus |
 | `daw automation --track Melody --param volume --points "1:1=0.8, 9:1=0.2"` | Change a value during the song |
+| `daw record --track Vocal --from 5:1 --bars 4` | Record (while the app is open) |
+| `daw import-audio --file voice.wav --at 5:1` | Place an audio file |
 | `daw export wav song.wav` | Export a WAV file |
 
 When the app has the same song open, commands go through the app and the changes appear on screen right away. Otherwise the command edits the song file directly.

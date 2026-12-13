@@ -115,7 +115,7 @@ static class Program
 
         _appProject = PingApp();
         _project = Opt("project") ?? Environment.GetEnvironmentVariable("TEKUTEKU_PROJECT") ?? _appProject
-            ?? throw new DawException(Loc.T("cli.noProject"));
+            ?? (cmd is "devices" or "metronome" or "rec-settings" ? "" : throw new DawException(Loc.T("cli.noProject")));
 
         switch (cmd)
         {
@@ -125,7 +125,7 @@ static class Program
 
             // トラック
             case "add-track":
-                Op(new() { ["op"] = "addTrack", ["name"] = Opt("name"), ["instrument"] = Opt("instrument") });
+                Op(new() { ["op"] = "addTrack", ["name"] = Opt("name"), ["instrument"] = Has("audio") ? "audio" : Opt("instrument") });
                 break;
             case "remove-track":
                 Op(new() { ["op"] = "removeTrack", ["track"] = Need("track") });
@@ -356,6 +356,84 @@ static class Program
             case "split-clip":
                 Op(new() { ["op"] = "splitClip", ["clip"] = Need("clip"), ["at"] = NeedPos("at") });
                 break;
+            case "import-audio":
+            {
+                var o = new JsonObject { ["op"] = "addAudio", ["file"] = Path.GetFullPath(Opt("file") ?? Arg(1, "<file>")), ["start"] = OptPos("at") ?? 0 };
+                if (Opt("track") is { } t) o["track"] = t;
+                if (Opt("offset") is { } off) o["offset"] = D(off);
+                if (Has("replace")) o["replace"] = true;
+                Op(o);
+                break;
+            }
+            case "trim-clip":
+            {
+                var o = new JsonObject { ["op"] = "trimClip", ["clip"] = Need("clip") };
+                if (OptPos("start") is { } st) o["start"] = st;
+                if (OptPos("end") is { } en) o["end"] = en;
+                Op(o);
+                break;
+            }
+            case "set-clip":
+            {
+                var o = new JsonObject { ["op"] = "setClip", ["clip"] = Need("clip") };
+                if (Opt("name") is { } nm) o["name"] = nm;
+                foreach (var (opt, key) in new[] { ("gain", "gain"), ("fade-in", "fadeIn"), ("fade-out", "fadeOut"), ("offset", "offset"), ("length", "length") })
+                    if (Opt(opt) is { } v) o[key] = D(v);
+                Op(o);
+                break;
+            }
+            case "record":
+            {
+                RequireApp();
+                var o = new JsonObject();
+                if (OptPos("from") is { } f) o["from"] = f;
+                if (Opt("track") is { } t) o["track"] = t;
+                if (Opt("seconds") is { } sec) o["seconds"] = D(sec);
+                if (Opt("bars") is { } bars) o["bars"] = D(bars);
+                Console.WriteLine(Post("/record", o)["message"]);
+                break;
+            }
+            case "record-stop":
+                RequireApp();
+                Console.WriteLine(Post("/record/stop", [])["message"]);
+                break;
+            case "devices":
+            {
+                var st = Settings.Load();
+                var mics = Devices.AudioInputs();
+                var midis = Devices.MidiInputs();
+                Console.WriteLine(Loc.T("ui.mic"));
+                if (mics.Count == 0) Console.WriteLine("  " + Loc.T("ui.noDevice"));
+                for (int i = 0; i < mics.Count; i++) Console.WriteLine($"  {(i == Devices.Pick(mics, st.AudioInput) ? "*" : " ")}{i + 1}. {mics[i]}");
+                Console.WriteLine(Loc.T("ui.midiKeyboard"));
+                if (midis.Count == 0) Console.WriteLine("  " + Loc.T("ui.noDevice"));
+                for (int i = 0; i < midis.Count; i++) Console.WriteLine($"  {(i == Devices.Pick(midis, st.MidiInput) ? "*" : " ")}{i + 1}. {midis[i]}");
+                Console.WriteLine($"{Loc.T("ui.countIn")}: {st.CountIn}  {Loc.T("ui.metronome")}: {(st.Metronome ? "on" : "off")}  {Loc.T("ui.latency")}: {st.LatencyMs}");
+                break;
+            }
+            case "metronome":
+            case "rec-settings":
+            {
+                var o = new JsonObject();
+                if (_pos.Count > 1 && _pos[0] == "metronome") o["metronome"] = _pos[1] is "on" or "true" or "1";
+                if (Opt("metronome") is { } me) o["metronome"] = me is "on" or "true" or "1";
+                if (Opt("input") is { } inp) o["input"] = inp;
+                if (Opt("midi") is { } mi) o["midi"] = mi;
+                if (Opt("count-in") is { } ci) o["countIn"] = D(ci);
+                if (Opt("latency") is { } la) o["latency"] = D(la);
+                if (o.Count == 0) throw new DawException(Loc.T("cli.missingArg", "--input --midi --count-in --latency --metronome"));
+                if (_appProject != null) { Console.WriteLine(Post("/rec-settings", o)["message"] + " " + Loc.T("cli.viaApp")); break; }
+                var st = Settings.Load();
+                var ch = new List<string>();
+                if (o["input"] is { } i2) ch.Add(st.AudioInput = PickDevice(Devices.AudioInputs(), i2.ToString()));
+                if (o["midi"] is { } m2) ch.Add(st.MidiInput = PickDevice(Devices.MidiInputs(), m2.ToString()));
+                if (o["countIn"] is { } c2) { st.CountIn = Math.Clamp((int)c2.GetValue<double>(), 0, 4); ch.Add($"{Loc.T("ui.countIn")} {st.CountIn}"); }
+                if (o["latency"] is { } l2) { st.LatencyMs = Math.Clamp((int)l2.GetValue<double>(), -500, 1000); ch.Add($"{Loc.T("ui.latency")} {st.LatencyMs}"); }
+                if (o["metronome"] is { } e2) { st.Metronome = e2.GetValue<bool>(); ch.Add(Loc.T(st.Metronome ? "msg.metronomeOn" : "msg.metronomeOff")); }
+                st.Save();
+                Console.WriteLine(string.Join(", ", ch));
+                break;
+            }
             case "remove-clip":
                 Op(new() { ["op"] = "removeClip", ["clip"] = Need("clip") });
                 break;
@@ -528,6 +606,13 @@ static class Program
         return o;
     }
 
+    static string PickDevice(List<string> list, string key)
+    {
+        if (int.TryParse(key, out int n) && n >= 1 && n <= list.Count) return list[n - 1];
+        return list.FirstOrDefault(x => x.Contains(key, StringComparison.OrdinalIgnoreCase))
+            ?? throw new DawException(Loc.T("err.noDevice", key, list.Count == 0 ? "-" : string.Join(" / ", list)));
+    }
+
     static void RequireApp()
     {
         if (!ViaApp) throw new DawException(Loc.T("cli.appOnly"));
@@ -605,6 +690,9 @@ static class Program
             foreach (var c in t.Clips)
             {
                 string loop = c.Loop > 0 ? Loc.T("st.loop", Loc.N(c.Loop)) : "";
+                if (c.IsAudio)
+                    loop = $"  ♪ {c.Audio}" + (c.Offset != 0 ? $" offset={Loc.N(Math.Round(c.Offset, 3))}s" : "") + (c.Gain != 0 ? $" gain={Loc.N(c.Gain)}dB" : "")
+                        + (c.FadeIn > 0 ? $" fadeIn={Loc.N(c.FadeIn)}s" : "") + (c.FadeOut > 0 ? $" fadeOut={Loc.N(c.FadeOut)}s" : "");
                 Console.WriteLine(Loc.T("st.clip", c.Id, c.Name.Length > 0 ? $" 「{c.Name}」" : "", F(c.Start), F(c.End), Loc.N(c.Length), loop));
                 if (!full) continue;
                 foreach (var n in c.Notes)

@@ -72,11 +72,19 @@ public static class Synth
             var buf = new float[frames * 2];
             try
             {
-                var voice = VoiceFor(t, p.BaseDir);
-                foreach (var n in t.Placed())
+                if (!t.IsAudio)
                 {
-                    double s0 = tm.Seconds(n.Start);
-                    voice(n.Pitch, tm.Seconds(n.End) - s0, n.Velocity, buf, (int)(s0 * SampleRate), 1f, 1f);
+                    var voice = VoiceFor(t, p.BaseDir);
+                    foreach (var n in t.Placed())
+                    {
+                        double s0 = tm.Seconds(n.Start);
+                        voice(n.Pitch, tm.Seconds(n.End) - s0, n.Velocity, buf, (int)(s0 * SampleRate), 1f, 1f);
+                    }
+                }
+                foreach (var c in t.Clips.Where(c => c.IsAudio))
+                {
+                    try { RenderAudio(c, p.BaseDir, tm, buf); }
+                    catch (DawException e) { res.Warnings.Add($"{t.Name}: {e.Message}"); }
                 }
             }
             catch (DawException e) { res.Warnings.Add($"{t.Name}: {e.Message}"); continue; }
@@ -246,6 +254,32 @@ public static class Synth
     }
 
     /// <summary>音を1つだけ鳴らす（画面で音を置いたときの試聴用）。</summary>
+    /// <summary>音声のクリップを鳴らす。テンポに合わせて伸び縮みはさせず、録った速さのまま鳴らす。</summary>
+    public static void RenderAudio(Clip c, string? baseDir, TempoMap tm, float[] buf)
+    {
+        var au = AudioCache.Load(Resolve(baseDir, c.Audio!));
+        double s0 = tm.Seconds(c.Start), dur = tm.Seconds(c.End) - s0;
+        int start = (int)(s0 * SampleRate), n = (int)(dur * SampleRate);
+        double ratio = au.Rate / (double)SampleRate, pos = c.Offset * au.Rate;
+        double g = Db.ToGain(c.Gain);
+        int len = au.L.Length;
+        for (int i = 0; i < n; i++, pos += ratio)
+        {
+            if (pos < 0) continue;
+            if (pos >= len - 1) break;
+            int idx = (start + i) * 2;
+            if (idx + 1 >= buf.Length) break;
+            int p0 = (int)pos;
+            double fr = pos - p0, t = i / (double)SampleRate;
+            double env = Math.Min(1, Math.Min(t, dur - t) / 0.003);   // 切れ目のプチッという音を消す
+            if (c.FadeIn > 0) env *= Math.Min(1, t / c.FadeIn);
+            if (c.FadeOut > 0) env *= Math.Min(1, (dur - t) / c.FadeOut);
+            env *= g;
+            buf[idx] += (float)((au.L[p0] + (au.L[p0 + 1] - au.L[p0]) * fr) * env);
+            buf[idx + 1] += (float)((au.R[p0] + (au.R[p0 + 1] - au.R[p0]) * fr) * env);
+        }
+    }
+
     public static float[] RenderNote(Track t, string? baseDir, int pitch, double seconds, int velocity = 100)
     {
         var buf = new float[(int)((seconds + 1.2) * SampleRate) * 2];
