@@ -20,6 +20,7 @@ src\Daw.App\bin\Debug\net10.0-windows\TekutekuDaw.exe songs\最初の曲.tkd.jso
 
 - 編曲画面でクリップ（音のまとまり）を並べ、ピアノロールで音を置く。ドラムは楽器名の付いたマス目で入力
 - コードトラックにコード進行を書くと、伴奏やベースを自動で作れる
+- 音色は内蔵シンセ12種（調整できる）、手持ちの WAV ファイル（サンプラー）、SoundFont（.sf2）から選べる
 - スペースキーで再生・停止、Ctrl+Z で元に戻す、Ctrl+Y でやり直す
 - 青い音はあなたが置いた音、オレンジの音は Claude が置いた音
 
@@ -37,6 +38,8 @@ daw chords "C G Am F" --at 1:1
 daw chords-to-track --track 伴奏 --style arp
 daw drums --track ドラム --kick "x...x...x...x..." --snare "....x.......x..."
 daw add-notes --track メロディ --melody "E4/1 G4/1 A4/2" --at 1:1
+daw sound --track メロディ --attack 0.05 --cutoff 2500
+daw soundfont --track ピアノ --file GeneralUser.sf2 --preset 0
 daw play
 daw export wav 曲.wav
 ```

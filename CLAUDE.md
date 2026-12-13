@@ -23,8 +23,10 @@ dotnet build
 - 位置は拍の数（4分音符＝1、先頭＝0）か "小節:拍"（"5:1"＝5小節目の1拍目、どちらも1から数える）。長さは拍。中央のドは C4（60）。
 - 音はトラックの「クリップ」に入る。クリップの中の音の位置はクリップの頭から数える（`daw state` は曲の頭からの位置で表示する）。クリップは id（`c12`）か名前で指定できる。
 - コード進行はコードトラック（`daw chords`）に置き、伴奏は `daw chords-to-track` で作れる。ドラムは `daw drums`。
+- 音色は `daw sounds` で一覧。内蔵シンセは `daw sound --track T --cutoff 1200 …`（プリセットとの差だけをトラックの `sound` に保存）、手持ちの音は `daw sample`（曲の隣の「曲名.files」に写す）、SoundFont は `daw soundfont`（写さず場所を覚える。置き場所は ドキュメント\Tekuteku DAW\SoundFonts）、中身は `daw soundfont-list`。
+- **SoundFont などのファイルをダウンロードするときは、ゆかに了承を取る**（配布元と利用条件も伝える）。
 - 変更を確かめるときは `daw state --brief`（音を省く）、`daw export arrange <png>`（編曲画面の画像）、`daw export png <png> --track T`（ピアノロールの画像）。
-- 動作の確認は `python tests/smoke.py`（コマンド・MIDI・WAV の音の高さとテンポ）。
+- 動作の確認は `python tests/smoke.py`（コマンド・MIDI・WAV の音の高さとテンポ、音色・サンプラー・SoundFont。SoundFont は `tests/make_test_sf2.py` で小さなものを作って使う）。
 
 ## 守ること
 
@@ -40,7 +42,7 @@ dotnet build
 
 1. 最小版（済）：ピアノロール、内蔵シンセ、再生、保存、コマンド、取り消し、WAV・MIDI・画像の書き出し、23言語
 2. 編曲画面（クリップ、マーカー、テンポ・拍子の途中変更）、ピアノロールの強化（強さ、クオンタイズ、スケール表示、コードトラック）、ドラムのマス目入力（済）
-3. 音源（シンセの強化、サンプラー、SoundFont）
+3. 音源（シンセの強化、サンプラー、SoundFont）（済）
 4. ミキサー（バス、センド、EQ、コンプレッサー、リバーブ、ディレイ、オートメーション）
 5. 録音（オーディオトラック、テイク、遅れの補正、メトロノーム）
 6. 入出力（MIDI の読み込み、MP3、トラックごとの書き出し、MIDI キーボード）、Claude 用の MCP サーバー

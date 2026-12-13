@@ -29,7 +29,13 @@ public class Session
     const double Eps = 1e-6;
 
     public string FilePath { get; }
-    public Project Project { get; private set; }
+    Project _project = null!;
+    public Project Project
+    {
+        get => _project;
+        private set { _project = value; _project.BaseDir = Path.GetDirectoryName(FilePath); }
+    }
+    public string BaseDir => Path.GetDirectoryName(FilePath)!;
     List<HistoryEntry> _undo = [];
     List<HistoryEntry> _redo = [];
 
@@ -176,7 +182,14 @@ public class Session
                     if (p.Tracks.Any(x => x != t && x.Name == name)) throw new DawException(Loc.T("err.trackExists", name));
                     changes.Add(Loc.T("chg.name", name)); t.Name = name;
                 }
-                if (J.Str(o, "instrument") is { } inst) { CheckInstrument(inst); t.Instrument = inst; changes.Add(Loc.T("chg.instrument", Synth.DisplayName(inst))); }
+                if (J.Str(o, "instrument") is { } inst)
+                {
+                    // sample・sf2 には、そのファイルが設定済みのときだけ戻せる（新しく設定するのは setSample・setSoundFont）
+                    if (inst is "sample" or "sf2") { if (t.Source?.Kind != inst) throw new DawException(Loc.T("err.noSource")); }
+                    else CheckInstrument(inst);
+                    t.Instrument = inst;
+                    changes.Add(Loc.T("chg.instrument", Synth.TrackSoundName(t)));
+                }
                 if (J.Num(o, "volume") is { } vol) { t.Volume = Math.Clamp(vol, 0, 1.5); changes.Add(Loc.T("chg.volume", Loc.N(t.Volume))); }
                 if (J.Num(o, "pan") is { } pan) { t.Pan = Math.Clamp(pan, -1, 1); changes.Add(Loc.T("chg.pan", Loc.N(t.Pan))); }
                 if (J.Bool(o, "mute") is { } mute) { t.Mute = mute; changes.Add(Loc.T(mute ? "chg.mute" : "chg.unmute")); }
@@ -631,12 +644,139 @@ public class Session
                 p.Title = J.Str(o, "title") ?? throw Missing("title");
                 return Loc.T("op.setTitle", p.Title);
             }
+            // 音色
+            case "setSound":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                if (t.Instrument is "drums" or "sample" or "sf2") throw new DawException(Loc.T("err.soundSynthOnly"));
+                var changes = new List<string>();
+                if (J.Bool(o, "reset") == true) { t.Sound = null; changes.Add(Loc.T("chg.soundReset")); }
+                var sp = t.Sound ?? new SoundParams();
+                foreach (string w in new[] { "wave", "wave2" })
+                    if (J.Str(o, w) is { } wv)
+                    {
+                        if (!Params.Waves.Contains(wv)) throw new DawException(Loc.T("err.wave", wv, string.Join(" ", Params.Waves)));
+                        if (w == "wave") sp.Wave = wv; else sp.Wave2 = wv;
+                        changes.Add($"{w}={wv}");
+                    }
+                if (o["params"] is JsonObject prm)
+                    foreach (var (name, val) in prm)
+                    {
+                        var info = Params.Find(name) ?? throw new DawException(Loc.T("err.soundParam", name, string.Join(" ", Params.All.Select(x => x.Name))));
+                        if (val == null) { info.Set(sp, null); changes.Add($"{info.Name}=" + Loc.T("chg.preset")); continue; }
+                        double v = J.ToNum(val, info.Name);
+                        if (v < info.Min || v > info.Max) throw new DawException(Loc.T("err.paramRange", info.Name, Loc.N(info.Min), Loc.N(info.Max)));
+                        info.Set(sp, v);
+                        changes.Add($"{info.Name}={Loc.N(v)}");
+                    }
+                if (changes.Count == 0) throw new DawException(Loc.T("err.noChanges"));
+                t.Sound = sp.IsEmpty ? null : sp;
+                return Loc.T("op.setSound", t.Name, string.Join(", ", changes));
+            }
+            case "setSample":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                string file = J.Str(o, "file") ?? throw Missing("file");
+                string stored = ImportFile(file);
+                AudioCache.Load(Synth.Resolve(BaseDir, stored));   // 読めるか確かめる
+                var z = new SampleZone
+                {
+                    File = stored,
+                    Root = o["root"] is JsonNode rn ? NotePitch(rn) : 60,
+                    OneShot = J.Bool(o, "oneShot") ?? false,
+                    Loop = J.Bool(o, "loop") ?? false,
+                    Tune = J.Num(o, "tune") ?? 0,
+                };
+                if (o["keys"] is JsonNode keys)
+                {
+                    string ks = keys.ToString();
+                    string[] parts = ks.Split('-', 2);
+                    z.Lo = Pitch.Parse(parts[0]);
+                    z.Hi = parts.Length > 1 ? Pitch.Parse(parts[1]) : z.Lo;
+                    if (z.Hi < z.Lo) (z.Lo, z.Hi) = (z.Hi, z.Lo);
+                    // 1つの鍵盤だけに割り当てるときは、その鍵盤でそのままの高さで鳴らす
+                    if (o["root"] == null) z.Root = z.Lo;
+                }
+                bool add = J.Bool(o, "add") ?? false;
+                if (!add || t.Source?.Kind != "sample") t.Source = new SoundSource { Kind = "sample", Zones = [] };
+                t.Source.Zones ??= [];
+                t.Source.Zones.RemoveAll(x => x.Lo >= z.Lo && x.Hi <= z.Hi);
+                t.Source.Zones.Add(z);
+                if (J.Bool(o, "drums") is { } dr) t.Source.Drums = dr;
+                if (J.Num(o, "release") is { } rel) t.Source.Release = Math.Clamp(rel, 0.005, 10);
+                t.Instrument = "sample";
+                string range = z.Lo == 0 && z.Hi == 127 ? "" : z.Lo == z.Hi ? $" {Pitch.Name(z.Lo)}" : $" {Pitch.Name(z.Lo)}-{Pitch.Name(z.Hi)}";
+                return Loc.T("op.setSample", t.Name, Path.GetFileName(stored) + range);
+            }
+            case "setSoundFont":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                string file = J.Str(o, "file") ?? (t.Source?.Kind == "sf2" ? t.Source.File : null) ?? throw Missing("file");
+                string path = FindSoundFont(file);
+                var sf = SoundFont.Load(path);
+                Sf2Preset? pr;
+                if (J.Str(o, "name") is { } nm)
+                    pr = sf.Presets.FirstOrDefault(x => x.Name.Equals(nm, StringComparison.OrdinalIgnoreCase))
+                        ?? sf.Presets.FirstOrDefault(x => x.Name.Contains(nm, StringComparison.OrdinalIgnoreCase))
+                        ?? throw new DawException(Loc.T("err.sf2Name", nm));
+                else
+                {
+                    int bank = (int)(J.Num(o, "bank") ?? (J.Bool(o, "drums") == true ? 128 : 0));
+                    int preset = (int)(J.Num(o, "preset") ?? 0);
+                    pr = sf.Find(bank, preset) ?? throw new DawException(Loc.T("err.sf2Preset", bank, preset));
+                }
+                t.Source = new SoundSource
+                {
+                    Kind = "sf2", File = StorePath(path), Bank = pr.Bank, Preset = pr.Preset, Name = pr.Name,
+                    Drums = J.Bool(o, "drums") ?? pr.Bank == 128,
+                };
+                t.Instrument = "sf2";
+                return Loc.T("op.setSoundFont", t.Name, pr.Name, pr.Bank, pr.Preset);
+            }
+
             default:
                 throw new DawException(Loc.T("err.unknownOp", kind));
         }
     }
 
     // ---- 下請け ----
+
+    /// <summary>曲のフォルダの中なら相対パス、外なら絶対パスで覚える。</summary>
+    string StorePath(string full)
+    {
+        string rel = Path.GetRelativePath(BaseDir, full);
+        return rel.StartsWith("..") || Path.IsPathRooted(rel) ? full : rel.Replace('\\', '/');
+    }
+
+    /// <summary>サンプルのファイルを曲の隣のフォルダ（曲名.files）に写して、曲と一緒に持ち運べるようにする。</summary>
+    string ImportFile(string file)
+    {
+        string src = Path.GetFullPath(Path.IsPathRooted(file) ? file : Path.Combine(Environment.CurrentDirectory, file));
+        if (!File.Exists(src))
+        {
+            string inSong = Synth.Resolve(BaseDir, file);
+            if (File.Exists(inSong)) return StorePath(inSong);
+            throw new DawException(Loc.T("err.fileMissing", file));
+        }
+        if (!Path.GetRelativePath(BaseDir, src).StartsWith("..")) return StorePath(src);
+        string dir = Path.Combine(BaseDir, Path.GetFileName(FilePath).Split('.')[0] + ".files");
+        Directory.CreateDirectory(dir);
+        string dest = Path.Combine(dir, Path.GetFileName(src));
+        if (!File.Exists(dest) || new FileInfo(dest).Length != new FileInfo(src).Length) File.Copy(src, dest, true);
+        return StorePath(dest);
+    }
+
+    /// <summary>SoundFont を探す：そのままのパス、曲のフォルダ、ドキュメント\Tekuteku DAW\SoundFonts の順。</summary>
+    public string FindSoundFont(string file)
+    {
+        foreach (string c in new[] { file, Synth.Resolve(BaseDir, file), Path.Combine(SoundFontDir, file), Path.Combine(SoundFontDir, file + ".sf2") })
+            if (File.Exists(c)) return Path.GetFullPath(c);
+        throw new DawException(Loc.T("err.fileMissing", file));
+    }
+
+    public static string SoundFontDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Tekuteku DAW", "SoundFonts");
+
+    static int NotePitch(JsonNode n) => n is JsonValue v && v.TryGetValue(out double d) ? (int)d : Pitch.Parse(n.ToString());
 
     static void CheckInstrument(string inst)
     {

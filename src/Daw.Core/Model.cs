@@ -72,6 +72,12 @@ public class Track
     public bool Mute { get; set; }
     public bool Solo { get; set; }
     public List<Clip> Clips { get; set; } = [];
+    /// <summary>内蔵シンセの音色の調整（プリセットとの差だけ）</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SoundParams? Sound { get; set; }
+    /// <summary>サンプラー・SoundFont の設定（Instrument が sample か sf2 のとき）</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SoundSource? Source { get; set; }
 
     /// <summary>形式1（クリップの無いころ）の音。読み込むときにクリップへ移す。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -87,7 +93,7 @@ public class Track
     /// <summary>音ごとに1回ずつ（ループの繰り返しを除く）。</summary>
     public IEnumerable<PlacedNote> Sources() => Placed().Where(n => !n.Ghost);
 
-    [JsonIgnore] public bool IsDrums => Instrument == "drums";
+    [JsonIgnore] public bool IsDrums => Instrument == "drums" || (Instrument is "sample" or "sf2" && Source?.Drums == true);
 }
 
 public class Marker
@@ -138,6 +144,8 @@ public class Project
     /// <summary>曲の始まりの拍子。途中の変化は TimeSigs</summary>
     public int[] TimeSig { get; set; } = [4, 4];
     public string Key { get; set; } = "C";
+    /// <summary>曲のファイルのあるフォルダ（サンプルや SoundFont の相対パスの基準）。保存しない</summary>
+    [JsonIgnore] public string? BaseDir { get; set; }
     public int NextId { get; set; } = 1;
     public List<Track> Tracks { get; set; } = [];
     public List<Marker> Markers { get; set; } = [];
@@ -336,7 +344,9 @@ public static class ProjectIO
     public static Project Load(string path)
     {
         if (!File.Exists(path)) throw new DawException(Loc.T("err.projectMissing", path));
-        return FromJson(File.ReadAllText(path));
+        var p = FromJson(File.ReadAllText(path));
+        p.BaseDir = Path.GetDirectoryName(Path.GetFullPath(path));
+        return p;
     }
 
     public static void Save(Project p, string path)

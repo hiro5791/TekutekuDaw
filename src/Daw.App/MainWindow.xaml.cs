@@ -103,6 +103,8 @@ public partial class MainWindow : Window
         TrackLabel.Text = Loc.T("ui.track");
         AddTrackBtn.Content = Loc.T("ui.addTrack");
         InstrumentLabel.Text = Loc.T("ui.instrument");
+        SoundBtn.Content = Loc.T("ui.soundEdit");
+        SoundBtn.ToolTip = Loc.T("ui.soundEditTip");
         LengthLabel.Text = Loc.T("ui.noteLength");
         GridLabel.Text = Loc.T("ui.grid");
         QuantizeBtn.Content = Loc.T("ui.quantize");
@@ -123,7 +125,6 @@ public partial class MainWindow : Window
         GridCombo.ItemsSource = GridKeys.Select(k => Loc.T(k)).ToList();
         GridCombo.SelectedIndex = gi;
         ScaleCheck.IsChecked = Roll.ShowScale;
-        InstrumentCombo.ItemsSource = Synth.Instruments.Select(Synth.DisplayName).ToList();
         LanguageCombo.ItemsSource = Loc.Languages.Select(l => l.Name).ToList();
         LanguageCombo.SelectedIndex = Array.FindIndex(Loc.Languages, l => l.Code == Loc.Lang);
         _refreshing = false;
@@ -143,8 +144,12 @@ public partial class MainWindow : Window
         TrackCombo.ItemsSource = p.Tracks.Select(t => t.Name).ToList();
         TrackCombo.SelectedIndex = p.Tracks.FindIndex(t => t.Id == _trackId);
         var sel = SelectedTrack;
-        InstrumentCombo.SelectedIndex = sel == null ? -1 : Array.IndexOf(Synth.Instruments, sel.Instrument);
+        // 音色の一覧。sample・sf2 は、そのトラックに設定済みならファイル名・音色名を出す
+        InstrumentCombo.ItemsSource = Synth.AllKinds.Select(k =>
+            k is "sample" or "sf2" && sel?.Source?.Kind == k ? Synth.DisplayName(k + "Set") + (Synth.DisplayName(k + "Set").EndsWith('：') ? "" : " ") + Synth.TrackSoundName(new Track { Instrument = k, Source = sel.Source }) : Synth.DisplayName(k)).ToList();
+        InstrumentCombo.SelectedIndex = sel == null ? -1 : Array.IndexOf(Synth.AllKinds, sel.Instrument);
         InstrumentCombo.IsEnabled = sel != null;
+        SoundBtn.IsEnabled = sel != null && sel.Instrument != "drums";
         LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T(_view == "arrange" ? "ui.hintArrange" : sel?.IsDrums == true ? "ui.hintDrums" : "ui.hint");
 
         HistoryList.ItemsSource = Session.History.Reverse()
@@ -238,6 +243,7 @@ public partial class MainWindow : Window
     public double Play(double? fromBeat = null)
     {
         _player.Play(Session.Project, fromBeat ?? _cursor);
+        if (Synth.Warnings.Count > 0) StatusText.Text = Loc.T("msg.renderWarn", string.Join(" / ", Synth.Warnings));
         RollPlayhead.Visibility = Visibility.Visible;
         ArrPlayhead.Visibility = Visibility.Visible;
         _timer.Start();
@@ -407,8 +413,52 @@ public partial class MainWindow : Window
 
     void InstrumentCombo_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (_refreshing || InstrumentCombo.SelectedIndex < 0 || _trackId == null) return;
-        Apply(new JsonObject { ["op"] = "setTrack", ["track"] = _trackId, ["instrument"] = Synth.Instruments[InstrumentCombo.SelectedIndex] });
+        if (_refreshing || InstrumentCombo.SelectedIndex < 0 || SelectedTrack is not { } t) return;
+        string kind = Synth.AllKinds[InstrumentCombo.SelectedIndex];
+        bool done = kind switch
+        {
+            "sample" when t.Source?.Kind != "sample" => PickSample(t),
+            "sf2" when t.Source?.Kind != "sf2" => PickSoundFont(t),
+            _ => Apply(new JsonObject { ["op"] = "setTrack", ["track"] = t.Id, ["instrument"] = kind }),
+        };
+        if (!done) RefreshAll();   // やめたときは一覧を元に戻す
+    }
+
+    bool PickSample(Track t)
+    {
+        var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileAudio") + "|*.wav;*.mp3;*.aif;*.aiff;*.flac;*.m4a" };
+        if (dlg.ShowDialog(this) != true) return false;
+        return Apply(new JsonObject { ["op"] = "setSample", ["track"] = t.Id, ["file"] = dlg.FileName });
+    }
+
+    bool PickSoundFont(Track t)
+    {
+        var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileSf2") + "|*.sf2" };
+        if (Directory.Exists(Session.SoundFontDir)) dlg.InitialDirectory = Session.SoundFontDir;
+        if (dlg.ShowDialog(this) != true) return false;
+        try
+        {
+            var op = SoundDialogs.SoundFontPreset(this, t, dlg.FileName, Session.BaseDir);
+            return op != null && Apply(op);
+        }
+        catch (DawException ex) { StatusText.Text = ex.Message; return false; }
+    }
+
+    void SoundBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTrack is not { } t) return;
+        try
+        {
+            JsonObject? op = t.Instrument switch
+            {
+                "sf2" => SoundDialogs.SoundFontPreset(this, t, Session.FindSoundFont(t.Source?.File ?? ""), Session.BaseDir),
+                "sample" => SoundDialogs.Sample(this, t, Session.BaseDir),
+                "drums" => null,
+                _ => SoundDialogs.Synth(this, t, Session.BaseDir),
+            };
+            if (op != null) Apply(op);
+        }
+        catch (DawException ex) { StatusText.Text = ex.Message; }
     }
 
     void LengthCombo_Changed(object sender, SelectionChangedEventArgs e)

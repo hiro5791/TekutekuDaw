@@ -161,7 +161,7 @@ public class PianoRollControl : TimelineControl
             CaptureMouse();
             return;
         }
-        Player.Preview(t.Instrument, pitch);
+        Player.Preview(t, P?.BaseDir, pitch);
         Apply(new JsonObject
         {
             ["op"] = "addNotes", ["track"] = t.Id,
@@ -184,7 +184,7 @@ public class PianoRollControl : TimelineControl
         {
             _newAbs = Math.Max(0, Round(beat - _grab));
             int pitch = Layout.PitchAt(pt.Y);
-            if (pitch >= 0 && pitch != _newPitch && Selected is { } t) Player.Preview(t.Instrument, pitch);
+            if (pitch >= 0 && pitch != _newPitch && Selected is { } t) Player.Preview(t, P?.BaseDir, pitch);
             if (pitch >= 0) _newPitch = pitch;
         }
         _moved = true;

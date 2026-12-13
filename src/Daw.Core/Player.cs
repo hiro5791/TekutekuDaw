@@ -60,11 +60,11 @@ public class Player : IDisposable
         o.Dispose();
     }
 
-    public static void Preview(string instrument, int pitch)
+    public static void Preview(Track track, string? baseDir, int pitch, double seconds = 0.3)
     {
         var o = new WaveOutEvent { DesiredLatency = 80 };
         o.PlaybackStopped += (_, _) => o.Dispose();
-        o.Init(new BufferSource(Synth.RenderNote(instrument, pitch, 0.3)));
+        o.Init(new BufferSource(Synth.RenderNote(track, baseDir, pitch, seconds)));
         o.Play();
     }
 

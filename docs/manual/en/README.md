@@ -97,6 +97,17 @@ Middle C is the row labeled "C4".
 
 When the selected track uses the Drums sound, the piano-roll rows become drum names: kick, snare, closed hi-hat, open hi-hat, toms, clap, rimshot, crash and ride. Click a cell to place a hit and click it again to remove it. With the grid set to 1/16 you can program sixteenth-note patterns.
 
+## Sounds
+
+The Sound list on the second row changes the selected track's sound.
+
+- **Built-in sounds**: Lead, Piano, Electric piano, Organ, Strings, Pad, Brass, Pluck, Bell, Bass, Sub bass, Sine and Drums. No files needed.
+- **Adjust…**: next to a built-in sound, Adjust… lets you change the waveform, attack, release, brightness (filter), vibrato and more with sliders. Preview plays it right away, and Reset to preset undoes your changes.
+- **Audio file…**: pick a sound file of your own (WAV, MP3 and so on) and it plays at the pitch of each note (a sampler). The file is copied into a "song-name.files" folder next to the song, so you can move the song folder as a whole. Adjust… sets the file's original pitch, whether it plays to the end (for drums and effects) and whether it loops while held.
+- **SoundFont…**: a SoundFont (.sf2) is a file of recorded real instruments such as piano or guitar. Pick a file to see its presets; selecting one plays it. Choosing a drum preset (bank 128) turns the piano roll into drum input. Keep SoundFonts in "Documents\Tekuteku DAW\SoundFonts" to call them by file name. The app doesn't include a SoundFont, so get one you want to use (check its license).
+
+Tracks whose file can't be found are skipped, and the bottom row tells you so.
+
 ## Chord track and accompaniment
 
 The purple strip in the timeline header is the chord track. Writing the song's chords here lets you see the current chord while you write a melody.
@@ -174,6 +185,10 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 | `daw duplicate-clip --clip c3 --at 9:1` | Copy a clip |
 | `daw copy-range --from 1:1 --to 5:1 --dest 9:1` | Copy a range on all tracks |
 | `daw add-marker --name Chorus --at 9:1` | Add a marker |
+| `daw sounds` | List the built-in sounds and the settings you can adjust |
+| `daw sound --track Melody --attack 0.2 --cutoff 1500` | Adjust a built-in sound (`--reset` undoes it) |
+| `daw sample --track Voice --file voice.wav --root C4` | Play a track with an audio file |
+| `daw soundfont --track Piano --file GM.sf2 --preset 0` | Use a SoundFont preset (`--name Piano` picks by name) |
 | `daw export wav song.wav` | Export a WAV file |
 
 When the app has the same song open, commands go through the app and the changes appear on screen right away. Otherwise the command edits the song file directly.
@@ -182,4 +197,5 @@ When the app has the same song open, commands go through the app and the changes
 
 - **No sound**: check the Windows volume and output device. Also check that the track's M (mute) is off and that S (solo) isn't on for another track.
 - **Claude's changes don't appear on screen**: if the bottom row says the app is not accepting commands, another program is using port 8765. Make sure Tekuteku DAW isn't open twice.
+- **An audio-file or SoundFont track is silent**: check that the file hasn't been moved or deleted. A SoundFont isn't stored in the song file; the song only remembers where it is.
 - **Deleted something by mistake**: Ctrl+Z brings it back, even after the app has been closed and reopened.

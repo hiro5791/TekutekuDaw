@@ -70,8 +70,18 @@ public static class MidiWriter
             Meta(ms, 0, 0x03, Encoding.UTF8.GetBytes(t.Name));
             if (ch != 9)
             {
-                int program = t.Instrument switch { "piano" => 0, "bass" => 33, "pad" => 88, "sine" => 79, _ => 80 };
-                VarLen(ms, 0); ms.WriteByte((byte)(0xC0 | ch)); ms.WriteByte((byte)program);
+                // General MIDI の音色番号（SoundFont はその番号とバンクをそのまま）
+                int program = t.Instrument switch
+                {
+                    "sf2" => t.Source?.Preset ?? 0,
+                    "piano" => 0, "epiano" => 4, "organ" => 16, "pluck" => 25, "bass" => 33, "subbass" => 38,
+                    "strings" => 48, "brass" => 61, "pad" => 88, "bell" => 14, "sine" => 79, "sample" => 0, _ => 80,
+                };
+                if (t.Instrument == "sf2" && (t.Source?.Bank ?? 0) is > 0 and < 128)
+                {
+                    VarLen(ms, 0); ms.WriteByte((byte)(0xB0 | ch)); ms.WriteByte(0); ms.WriteByte((byte)t.Source!.Bank);
+                }
+                VarLen(ms, 0); ms.WriteByte((byte)(0xC0 | ch)); ms.WriteByte((byte)Math.Clamp(program, 0, 127));
             }
             // (時刻, 0=オフ 1=オン, 高さ, 強さ)。同じ時刻ではオフを先に出す
             var ev = new List<(int tick, int on, int pitch, int vel)>();

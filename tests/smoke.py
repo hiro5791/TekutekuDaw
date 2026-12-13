@@ -204,6 +204,90 @@ check("WAV：テンポ変更後の E5＝659Hz（8秒目から）", abs(f3 - 659.
 quiet = np.abs(x[int(10.6 * rate):int(10.9 * rate)]).max() if n > 10.9 * rate else 0
 check("WAV：E5 は 10秒で終わる（4拍×0.5秒）", quiet < 0.02, quiet)
 
+
+def load_wav(path):
+    with wave.open(str(path)) as w:
+        rate, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
+        return np.frombuffer(w.readframes(n), dtype=np.int16).reshape(-1, ch)[:, 0].astype(float) / 32768, rate
+
+
+def rms(x, rate, a, b):
+    s = x[int(a * rate):int(b * rate)]
+    return float(np.sqrt((s ** 2).mean())) if len(s) else 0.0
+
+
+# 音色：内蔵のプリセットはどれも鳴る、調整が効く
+daw("new", TMP / "presets.tkd.json", "--bpm", 120)
+ENV["TEKUTEKU_PROJECT"] = str(TMP / "presets.tkd.json")
+names = [l.split()[0] for l in daw("sounds").stdout.splitlines() if l.startswith("  ") and len(l.split()) >= 2 and "：" not in l.split()[0] and l.split()[0].isascii() and l.split()[0].isalpha()]
+names = [n for n in names if n not in ("drums",) and len(n) > 2][:12]
+for i, nm in enumerate(names):
+    daw("add-track", "--name", nm, "--instrument", nm)
+    daw("add-notes", "--track", nm, "--notes", f"C4:{i * 4}:2")
+wav = TMP / "presets.wav"
+daw("export", "wav", wav)
+x, rate = load_wav(wav)
+silent = [nm for i, nm in enumerate(names) if rms(x, rate, i * 2 + 0.05, i * 2 + 0.6) < 0.005]
+check("内蔵の音色12種がどれも鳴る", len(names) == 12 and not silent, (names, silent))
+daw("add-track", "--name", "slow", "--instrument", "lead")
+daw("sound", "--track", "slow", "--attack", 1.5)
+daw("add-notes", "--track", "slow", "--notes", "C4:60:4")
+x, rate = load_wav(daw("export", "wav", wav) and wav)
+check("立ち上がりを遅くすると鳴り始めが小さい", rms(x, rate, 30.0, 30.15) < rms(x, rate, 31.4, 31.6) * 0.3,
+      (rms(x, rate, 30.0, 30.15), rms(x, rate, 31.4, 31.6)))
+r = daw("sound", "--track", "slow", "--attack", 99, ok=False)
+check("範囲外の値はエラー", r.returncode == 1, r.stderr)
+
+# サンプラー：440Hz の WAV を A4 として読み、C5 で 523Hz、ループで長く鳴る
+import math, struct
+a440 = TMP / "a440.wav"
+with wave.open(str(a440), "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000)
+    w.writeframes(b"".join(struct.pack("<h", int(10000 * math.sin(2 * math.pi * 440 * i / 48000))) for i in range(48000)))
+sub = TMP / "song"
+sub.mkdir(exist_ok=True)
+daw("new", sub / "smp.tkd.json", "--bpm", 60)
+ENV["TEKUTEKU_PROJECT"] = str(sub / "smp.tkd.json")
+daw("add-track", "--name", "s")
+daw("sample", "--track", "s", "--file", a440, "--root", "A4")
+check("サンプルは曲の隣のフォルダに写る", (sub / "smp.files" / "a440.wav").exists())
+daw("add-notes", "--track", "s", "--notes", "A4:0:0.8,C5:1:0.8")
+daw("add-track", "--name", "l")
+daw("sample", "--track", "l", "--file", a440, "--root", "A4", "--loop")
+daw("add-notes", "--track", "l", "--notes", "E5:3:3")
+daw("export", "wav", wav)
+x, rate = load_wav(wav)
+fa, fc, fe = peak_freq(x[int(0.1 * rate):int(0.7 * rate)], rate), peak_freq(x[int(1.1 * rate):int(1.7 * rate)], rate), peak_freq(x[int(4.5 * rate):int(5.8 * rate)], rate)
+check("サンプラー：A4＝440Hz", abs(fa - 440) < 3, fa)
+check("サンプラー：C5＝523Hz（高さを変えて鳴らす）", abs(fc - 523.25) < 3, fc)
+check("サンプラー：ループで1秒の音が3秒鳴る（E5＝659Hz）", abs(fe - 659.26) < 4 and rms(x, rate, 5.5, 5.9) > 0.01, (fe, rms(x, rate, 5.5, 5.9)))
+
+# SoundFont：テスト用の小さな .sf2 を作って読む
+sf2 = TMP / "test.sf2"
+subprocess.run([sys.executable, str(ROOT / "tests" / "make_test_sf2.py"), str(sf2)], check=True, capture_output=True)
+lst = daw("soundfont-list", sf2).stdout
+check("SoundFont の音色の一覧", "Test Sine" in lst and "128:0" in lst, lst)
+daw("new", TMP / "sf.tkd.json", "--bpm", 60)
+ENV["TEKUTEKU_PROJECT"] = str(TMP / "sf.tkd.json")
+daw("add-track", "--name", "sf")
+daw("soundfont", "--track", "sf", "--file", sf2, "--name", "sine")
+daw("add-notes", "--track", "sf", "--notes", "A4:0:2,C5:2:2")
+daw("add-track", "--name", "kit")
+daw("soundfont", "--track", "kit", "--file", sf2, "--drums")
+check("SoundFont のドラムはドラムとして入力できる", daw("drums", "--track", "kit", "--at", "5:1", "--kick", "x...").returncode == 0)
+daw("export", "wav", wav)
+x, rate = load_wav(wav)
+f1, f2 = peak_freq(x[int(0.3 * rate):int(1.0 * rate)], rate), peak_freq(x[int(2.3 * rate):int(3.6 * rate)], rate)
+check("SoundFont：A4＝440Hz（ループ）", abs(f1 - 440) < 3, f1)
+check("SoundFont：C5＝523Hz", abs(f2 - 523.25) < 3, f2)
+check("SoundFont：離したあと余韻で消える", rms(x, rate, 4.4, 4.6) < 0.001 < rms(x, rate, 3.0, 3.9), (rms(x, rate, 3.0, 3.9), rms(x, rate, 4.4, 4.6)))
+check("SoundFont のドラムが鳴る（16秒目）", rms(x, rate, 16.0, 16.2) > 0.005, rms(x, rate, 16.0, 16.2))
+r = daw("soundfont", "--track", "sf", "--file", sf2, "--preset", 99, ok=False)
+check("無い音色はエラー", r.returncode == 1, r.stderr)
+mid = TMP / "sf.mid"
+daw("export", "midi", mid)
+check("SoundFont の曲も MIDI に書き出せる", midi_notes(mid)[1] == 3)
+
 print()
 print("すべて OK" if not failures else f"NG {len(failures)}件: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

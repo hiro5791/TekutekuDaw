@@ -107,6 +107,12 @@ static class Program
             return;
         }
 
+        if (cmd is "soundfont-list" or "sounds")
+        {
+            if (cmd == "sounds") PrintSounds(); else ListSoundFont();
+            return;
+        }
+
         _appProject = PingApp();
         _project = Opt("project") ?? Environment.GetEnvironmentVariable("TEKUTEKU_PROJECT") ?? _appProject
             ?? throw new DawException(Loc.T("cli.noProject"));
@@ -136,6 +142,51 @@ static class Program
                 break;
             }
 
+            // 音色
+            case "sound":
+            {
+                var o = new JsonObject { ["op"] = "setSound", ["track"] = Need("track") };
+                if (Has("show")) { PrintSound(GetProject().FindTrack(Need("track"))); break; }
+                if (Has("reset")) o["reset"] = true;
+                if (Opt("wave") is { } w) o["wave"] = w;
+                if (Opt("wave2") is { } w2) o["wave2"] = w2;
+                var prm = new JsonObject();
+                foreach (var (k, v) in _opt)
+                {
+                    if (k is "track" or "reset" or "wave" or "wave2" or "project" or "lang" or "by") continue;
+                    var info = Params.Find(k.Replace("-", "")) ?? throw new DawException(Loc.T("err.soundParam", k, string.Join(" ", Params.All.Select(x => x.Name))));
+                    prm[info.Name] = v is "preset" or "default" ? null : D(v);
+                }
+                if (prm.Count > 0) o["params"] = prm;
+                Op(o);
+                break;
+            }
+            case "sample":
+            {
+                var o = new JsonObject
+                {
+                    ["op"] = "setSample", ["track"] = Need("track"), ["file"] = Path.GetFullPath(Need("file")),
+                    ["oneShot"] = Has("oneshot"), ["loop"] = Has("loop"), ["add"] = Has("add"),
+                };
+                if (Opt("keys") is { } keys) o["keys"] = keys;
+                if (Opt("root") is { } root) o["root"] = root;
+                if (Opt("tune") is { } tune) o["tune"] = D(tune);
+                if (Opt("release") is { } rel) o["release"] = D(rel);
+                if (Has("drums")) o["drums"] = Opt("drums") != "false";
+                Op(o);
+                break;
+            }
+            case "soundfont":
+            {
+                var o = new JsonObject { ["op"] = "setSoundFont", ["track"] = Need("track") };
+                if (Opt("file") is { } f) o["file"] = File.Exists(f) ? Path.GetFullPath(f) : f;
+                if (Opt("preset") is { } pr) o["preset"] = D(pr);
+                if (Opt("bank") is { } bk) o["bank"] = D(bk);
+                if (Opt("name") is { } nm) o["name"] = nm;
+                if (Has("drums")) o["drums"] = Opt("drums") != "false";
+                Op(o);
+                break;
+            }
             // 音
             case "add-notes":
             {
@@ -476,7 +527,7 @@ static class Program
         {
             var t = p.Tracks[i];
             string flags = (t.Mute ? Loc.T("st.muted") : "") + (t.Solo ? Loc.T("st.solo") : "");
-            Console.WriteLine(Loc.T("st.track", i + 1, t.Name, t.Instrument, Loc.N(t.Volume), Loc.N(t.Pan), t.Clips.Sum(c => c.Notes.Count), flags));
+            Console.WriteLine(Loc.T("st.track", i + 1, t.Name, SoundLabel(t), Loc.N(t.Volume), Loc.N(t.Pan), t.Clips.Sum(c => c.Notes.Count), flags));
             foreach (var c in t.Clips)
             {
                 string loop = c.Loop > 0 ? Loc.T("st.loop", Loc.N(c.Loop)) : "";
@@ -488,6 +539,64 @@ static class Program
                     Console.WriteLine(Loc.T("st.note", n.Id, name, n.Pitch, F(c.Start + n.Start), Loc.N(n.Length), n.Velocity, n.By));
                 }
             }
+        }
+    }
+
+    /// <summary>state に出す音色（内蔵の名前、SoundFont の音色、サンプルのファイル、調整した項目）。</summary>
+    static string SoundLabel(Track t)
+    {
+        var src = t.Source;
+        string s = t.Instrument switch
+        {
+            "sf2" when src != null => $"sf2 {src.Bank}:{src.Preset} {src.Name} ({Path.GetFileName(src.File)})",
+            "sample" when src?.Zones != null => "sample " + string.Join(", ", src.Zones.Select(z =>
+                Path.GetFileName(z.File) + (z.Lo == 0 && z.Hi == 127 ? "" : z.Lo == z.Hi ? $"@{Pitch.Name(z.Lo)}" : $"@{Pitch.Name(z.Lo)}-{Pitch.Name(z.Hi)}")
+                + (z.OneShot ? " oneshot" : "") + (z.Loop ? " loop" : ""))),
+            _ => t.Instrument,
+        };
+        if (t.Sound is { } sp && t.Instrument is not ("sf2" or "sample" or "drums"))
+        {
+            var parts = Params.All.Where(p => p.Get(sp) != null).Select(p => $"{p.Name}={Loc.N(p.Get(sp)!.Value)}").ToList();
+            if (sp.Wave != null) parts.Insert(0, "wave=" + sp.Wave);
+            if (sp.Wave2 != null) parts.Insert(0, "wave2=" + sp.Wave2);
+            s += " {" + string.Join(" ", parts) + "}";
+        }
+        return s;
+    }
+
+    static void ListSoundFont()
+    {
+        string f = Arg(1, "<file.sf2>");
+        string path = File.Exists(f) ? f : Path.Combine(Session.SoundFontDir, f.EndsWith(".sf2", StringComparison.OrdinalIgnoreCase) ? f : f + ".sf2");
+        var sf = SoundFont.Load(path);
+        string? find = Opt("find");
+        foreach (var pr in sf.Presets)
+            if (find == null || pr.Name.Contains(find, StringComparison.OrdinalIgnoreCase))
+                Console.WriteLine($"{pr.Bank,3}:{pr.Preset,-3}  {pr.Name}");
+    }
+
+    static void PrintSounds()
+    {
+        Console.WriteLine(Loc.T("cli.soundsBuiltin"));
+        foreach (string i in Synth.Instruments) Console.WriteLine($"  {i,-9} {Synth.DisplayName(i)}");
+        Console.WriteLine(Loc.T("cli.soundsParams"));
+        Console.WriteLine("  wave, wave2: " + string.Join(" ", Params.Waves));
+        foreach (var p in Params.All) Console.WriteLine($"  {p.Name,-12} {Loc.N(p.Min)}〜{Loc.N(p.Max)}  {Loc.T("param." + p.Name)}");
+        Console.WriteLine(Loc.T("cli.soundsFonts", Session.SoundFontDir));
+        if (Directory.Exists(Session.SoundFontDir))
+            foreach (string f in Directory.GetFiles(Session.SoundFontDir, "*.sf2")) Console.WriteLine("  " + Path.GetFileName(f));
+    }
+
+    static void PrintSound(Track t)
+    {
+        Console.WriteLine($"{t.Name}: {SoundLabel(t)}");
+        if (!Presets.Map.TryGetValue(t.Instrument, out var pre)) return;
+        var eff = pre.With(t.Sound);
+        Console.WriteLine($"  wave={eff.Wave} wave2={eff.Wave2}");
+        foreach (var p in Params.All)
+        {
+            bool changed = t.Sound != null && p.Get(t.Sound) != null;
+            Console.WriteLine($"  {p.Name,-12} {Loc.N(Math.Round(p.Get(eff) ?? 0, 4)),-8}{(changed ? " *" : "")}");
         }
     }
 

@@ -100,7 +100,7 @@ public static class ArrangePainter
             dc.PushClip(new RectangleGeometry(new Rect(0, y, width - 56, L.TrackH)));
             dc.DrawText(Theme.Ft(t.Name, 12.5, Theme.Text, true), new Point(11, y + 6));
             dc.Pop();
-            dc.DrawText(Theme.Ft(Synth.DisplayName(t.Instrument), 11, Theme.TextSub), new Point(11, y + 28));
+            dc.DrawText(Theme.Ft(Synth.TrackSoundName(t), 11, Theme.TextSub), new Point(11, y + 28));
             Box(dc, MuteRect(L, i, width), "M", t.Mute ? MuteOn : BoxOff, t.Mute);
             Box(dc, SoloRect(L, i, width), "S", t.Solo ? SoloOn : BoxOff, t.Solo);
             dc.DrawLine(RowLine, new Point(0, y + L.TrackH), new Point(width, y + L.TrackH));

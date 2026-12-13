@@ -62,7 +62,8 @@
             <ComboBox x:Name="TrackCombo" SelectionChanged="TrackCombo_Changed" MinWidth="120" Margin="0,0,6,4" />
             <Button x:Name="AddTrackBtn" Click="AddTrack_Click" />
             <TextBlock x:Name="InstrumentLabel" Style="{StaticResource Label}" Margin="4,0,4,4" />
-            <ComboBox x:Name="InstrumentCombo" SelectionChanged="InstrumentCombo_Changed" />
+            <ComboBox x:Name="InstrumentCombo" SelectionChanged="InstrumentCombo_Changed" MinWidth="150" Margin="0,0,4,4" />
+            <Button x:Name="SoundBtn" Click="SoundBtn_Click" />
             <Border Style="{StaticResource Sep}" />
             <TextBlock x:Name="LengthLabel" Style="{StaticResource Label}" />
             <ComboBox x:Name="LengthCombo" SelectionChanged="LengthCombo_Changed" />
