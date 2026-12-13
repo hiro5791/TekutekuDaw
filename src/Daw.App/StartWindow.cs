@@ -74,7 +74,7 @@ public static class StartWindow
         newBtn.Click += (_, _) =>
         {
             if (ProjectDialog.Show(w, ProjectDialog.Mode.New, Loc.T("app.newSongName")) is not { } r) return;
-            try { result = Session.CreateProject(r.Dir, r.Name, r.Bpm).FilePath; w.Close(); }
+            try { result = Session.CreateProject(r.Dir, r.Name, r.Bpm, withTrack: true).FilePath; w.Close(); }
             catch (Exception e) when (e is DawException or IOException) { MessageBox.Show(w, e.Message, Loc.T("app.name")); }
         };
         openBtn.Click += (_, _) =>

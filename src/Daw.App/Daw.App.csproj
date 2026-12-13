@@ -12,6 +12,13 @@
   <ItemGroup>
     <Resource Include="app.ico" />
   </ItemGroup>
+  <!-- インストーラー版だけ Velopack を入れる（build/publish.ps1 が -p:DawDistro=Installer を渡す） -->
+  <PropertyGroup Condition="'$(DawDistro)' == 'Installer'">
+    <DefineConstants>$(DefineConstants);DAW_VELOPACK</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(DawDistro)' == 'Installer'">
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Daw.Core\Daw.Core.csproj" />
   </ItemGroup>

@@ -240,10 +240,10 @@ Claude は画面を写した画像（`daw screenshot`）や、ピアノロール
 
 ### MCP サーバー
 
-`daw.exe mcp` で、てくてく作曲が MCP サーバーとして動きます。MCP は、Claude などの AI がアプリを道具として使うための決まりごとです。Claude Code や Claude のデスクトップアプリに登録すると、どのフォルダで Claude と話していても、曲の操作（`daw` の道具）と画面の確認（`screenshot` の道具）を使ってもらえます。Claude Code に登録するには、PowerShell で次のように入れます（パスは `daw.exe` のある場所に合わせてください）。
+`daw.exe mcp` で、てくてく作曲が MCP サーバーとして動きます。MCP は、Claude などの AI がアプリを道具として使うための決まりごとです。Claude Code や Claude のデスクトップアプリに登録すると、どのフォルダで Claude と話していても、曲の操作（`daw` の道具）と画面の確認（`screenshot` の道具）を使ってもらえます。Claude Code に登録するには、PowerShell で次のように入れます。インストーラー版の `daw.exe` はこの場所にあります。ポータブル版は、展開したフォルダの `daw.exe` を指定してください。
 
 ```powershell
-claude mcp add tekuteku-daw -- "C:\Program Files\Tekuteku DAW\daw.exe" mcp
+claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\daw.exe" mcp
 ```
 
 ## キーボード

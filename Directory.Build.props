@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    版の唯一の情報源は Git のタグ v<版>。公開用のビルドは -p:DawVersion=<版> で渡す（build/publish.ps1）。
+    渡さないローカルのビルドは 0.0.0-local。
+  -->
+  <PropertyGroup>
+    <Authors>Hiroyura</Authors>
+    <Company>Hiroyura</Company>
+    <Product>Tekuteku DAW</Product>
+    <Copyright>Copyright (c) 2026 Hiroyura</Copyright>
+    <DawVersion Condition="'$(DawVersion)' == ''">0.0.0-local</DawVersion>
+    <_DawCore>$([System.Text.RegularExpressions.Regex]::Match('$(DawVersion)', '^[0-9]+\.[0-9]+\.[0-9]+').Value)</_DawCore>
+    <Version>$(DawVersion)</Version>
+    <AssemblyVersion>$(_DawCore).0</AssemblyVersion>
+    <FileVersion>$(_DawCore).0</FileVersion>
+    <InformationalVersion>$(DawVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

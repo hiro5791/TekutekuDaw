@@ -1,0 +1,30 @@
+# プッシュとプルリクエストのたびに、ビルドとテスト（tests/smoke.py）を行う。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build
+        run: dotnet build -nologo
+      - name: Smoke tests
+        shell: pwsh
+        run: |
+          python -m pip install numpy markdown
+          python tests/smoke.py
+      - name: Portable build
+        shell: pwsh
+        run: ./build/publish.ps1 -Distro Portable -Arch x64

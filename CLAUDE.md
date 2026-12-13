@@ -54,3 +54,10 @@ dotnet build
 4. ミキサー（バス、センド、EQ、コンプレッサー、リバーブ、ディレイ、オートメーション）（済）
 5. 録音（オーディオトラック、テイク、遅れの補正、メトロノーム）（済）
 6. 入出力（MIDI の読み込み、MP3、トラックごとの書き出し、MIDI キーボード）、Claude 用の MCP サーバー（済）
+
+## 公開（2026-12-13 準備。HexEditor にならう）
+
+- 版は Git のタグ `v<版>` だけで決める（`Directory.Build.props` の `DawVersion`）。変更は `CHANGELOG.md` の `## [<版>]` に書く（無いとリリースが止まる）。
+- 配布物は `build/publish.ps1 -Distro Portable|Installer -Arch x64|arm64 [-Version]`。ポータブル版は exe の隣の `portable.marker` で設定を `Data\` に置く。インストーラー版だけ Velopack を入れる（`-p:DawDistro=Installer`、`DAW_VELOPACK`）。マニュアルは `build/manual.py` で HTML にして `manual\<言語>\index.html` に置く。
+- `.github/workflows/release.yml` がタグの push でビルド・確認・GitHub Releases の下書きまで行う。公開ボタンはゆかが押す。リモートのリポジトリはまだ無い（作るのはゆかの了承を取ってから）。
+- `.ps1` は BOM 付きの UTF-8 にする（Windows PowerShell 5.1 が日本語のコメントで引数を読み違える）。

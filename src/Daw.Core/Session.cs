@@ -79,14 +79,14 @@ public class Session
     /// <summary>
     /// プロジェクトをフォルダで作る：親フォルダ\曲名\曲名.tkd.json と、録音・書き出しのフォルダ。
     /// </summary>
-    public static Session CreateProject(string parentDir, string name, double bpm = 120)
+    public static Session CreateProject(string parentDir, string name, double bpm = 120, bool withTrack = false)
     {
         name = name.Trim();
         if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new DawException(Loc.T("err.projectName", name));
         string dir = Path.Combine(parentDir, name);
         if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) throw new DawException(Loc.T("err.exists", dir));
         Directory.CreateDirectory(dir);
-        var s = Create(Path.Combine(dir, name + ".tkd.json"), name, bpm);
+        var s = Create(Path.Combine(dir, name + ".tkd.json"), name, bpm, withTrack);
         s.Project.AudioDir = Loc.T("dir.audio");
         s.Project.ExportDir = Loc.T("dir.export");
         Directory.CreateDirectory(Path.Combine(dir, s.Project.AudioDir));

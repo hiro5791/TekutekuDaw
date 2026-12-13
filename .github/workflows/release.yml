@@ -1,0 +1,222 @@
+# リリースのビルド。v<版> のタグの push で、ビルド・確認・GitHub Releases の下書きまでを行う（HexEditor の release.yml にならう）。
+#   1. タグの確認（main 上のコミットか、v + SemVer か、CHANGELOG.md に節があるか、公開済みでないか）
+#   2. ポータブル版・インストーラー版 × x64・arm64 のビルド（Velopack は前の版から差分も作る）
+#   3. 空のランナーでの確認（ポータブル版を起動、インストーラー版をインストール・起動・アンインストール）
+#   4. SHA256SUMS.txt とリリースノートを付けて、GitHub Releases に下書きを作る（公開はゆかが行う）
+# Microsoft Store 版（MSIX）は、Store のアプリの名前を取ってから足す。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  prepare:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate the tag
+        id: tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+(-preview\.\d+)?)$') { throw "The tag $tag is not v<MAJOR.MINOR.PATCH> or v<MAJOR.MINOR.PATCH>-preview.<N>." }
+          $version = $Matches[1]
+          git fetch origin main
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw "The tag $tag is not on a commit of main." }
+          ./build/release-notes.ps1 -Version $version -OutFile release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw "CHANGELOG.md has no section for $version." }
+          $existing = gh release view $tag --json isDraft 2>$null | ConvertFrom-Json
+          $global:LASTEXITCODE = 0
+          if ($existing -and -not $existing.isDraft) { throw "The release $tag is already published." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "prerelease=$(if ($version -match '-') { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  build:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        distro: [Installer, Portable]
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install markdown
+      - name: Previous Velopack release (for the delta package)
+        if: matrix.distro == 'Installer'
+        shell: pwsh
+        run: |
+          dotnet tool restore
+          $channel = "win-${{ matrix.arch }}-" + $(if ('${{ needs.prepare.outputs.prerelease }}' -eq 'true') { 'preview' } else { 'stable' })
+          $preArgs = @(); if ('${{ needs.prepare.outputs.prerelease }}' -eq 'true') { $preArgs = @('--pre') }
+          dotnet vpk download github --repoUrl "${{ github.server_url }}/${{ github.repository }}" --token "${{ github.token }}" --channel $channel @preArgs --outputDir previous
+          if ($LASTEXITCODE -ne 0) { Write-Host 'No previous release; no delta package this time.' }
+          $global:LASTEXITCODE = 0
+          $current = '${{ needs.prepare.outputs.version }}'
+          if (Get-ChildItem previous -Filter "*-$current-win-*" -ErrorAction SilentlyContinue) { Remove-Item previous -Recurse -Force }
+      - name: Publish
+        shell: pwsh
+        run: ./build/publish.ps1 -Distro ${{ matrix.distro }} -Arch ${{ matrix.arch }} -Version ${{ needs.prepare.outputs.version }} -PreviousReleaseDir previous
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TekutekuDaw-${{ matrix.distro }}-${{ matrix.arch }}
+          path: artifacts/${{ matrix.distro }}/${{ matrix.arch }}/
+
+  verify:
+    needs: [prepare, build]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: TekutekuDaw-*-x64
+          path: downloaded
+      - name: Portable (start, command line, exit)
+        shell: pwsh
+        run: |
+          $v = '${{ needs.prepare.outputs.version }}'
+          Expand-Archive "downloaded/TekutekuDaw-Portable-x64/TekutekuDaw-$v-x64-portable.zip" portable
+          $dir = Resolve-Path portable/TekutekuDaw
+          & "$dir/daw.exe" new check --dir "$env:RUNNER_TEMP/songs"
+          if ($LASTEXITCODE -ne 0) { throw 'daw.exe failed' }
+          $p = Start-Process "$dir/TekutekuDaw.exe" -ArgumentList "`"$env:RUNNER_TEMP/songs/check/check.tkd.json`"" -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { throw 'the portable version did not start' }
+          & "$dir/daw.exe" status
+          if ($LASTEXITCODE -ne 0) { throw 'the app did not answer daw status' }
+          $p | Stop-Process -Force
+          if (-not (Test-Path "$dir/Data/settings.json")) { throw 'the portable version did not keep its settings in Data' }
+      - name: Installer (install, start, uninstall)
+        shell: pwsh
+        run: |
+          $v = '${{ needs.prepare.outputs.version }}'
+          $setup = Resolve-Path "downloaded/TekutekuDaw-Installer-x64/TekutekuDaw-$v-x64-Setup.exe"
+          Start-Process $setup -ArgumentList '--silent' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'TekutekuDaw/current/TekutekuDaw.exe'
+          if (-not (Test-Path $exe)) { throw 'the installer did not install TekutekuDaw.exe' }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'TekutekuDaw/current/daw.exe'))) { throw 'daw.exe is missing' }
+          Get-Process TekutekuDaw -ErrorAction SilentlyContinue | Stop-Process -Force
+          $update = Join-Path $env:LOCALAPPDATA 'TekutekuDaw/Update.exe'
+          Start-Process $update -ArgumentList '--uninstall', '--silent' -Wait
+          if (Test-Path $exe) { throw 'the uninstaller did not remove the app' }
+
+  publish:
+    needs: [prepare, build, verify]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: TekutekuDaw-*
+          path: downloaded
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - name: Remove the draft of an earlier run of this tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $existing = gh release view '${{ github.ref_name }}' --json isDraft 2>$null | ConvertFrom-Json
+          $global:LASTEXITCODE = 0
+          if ($existing -and $existing.isDraft) { gh release delete '${{ github.ref_name }}' --yes }
+      - name: Velopack upload
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool restore
+          $pre = '${{ needs.prepare.outputs.prerelease }}' -eq 'true'
+          foreach ($arch in 'x64', 'arm64') {
+            $channel = "win-$arch-" + $(if ($pre) { 'preview' } else { 'stable' })
+            $vpkArgs = @('vpk', 'upload', 'github', '--repoUrl', '${{ github.server_url }}/${{ github.repository }}', '--token', '${{ github.token }}',
+              '--tag', '${{ github.ref_name }}', '--releaseName', 'Tekuteku DAW ${{ needs.prepare.outputs.version }}', '--merge',
+              '--channel', $channel, '--outputDir', "downloaded/TekutekuDaw-Installer-$arch")
+            if ($pre) { $vpkArgs += '--pre' }
+            dotnet @vpkArgs
+            if ($LASTEXITCODE -ne 0) { throw "vpk upload github failed ($arch)" }
+          }
+      - name: GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $files = Get-ChildItem downloaded -Recurse -File | Where-Object { $_.Name -like 'TekutekuDaw-*-Setup.exe' -and $_.Name -notlike '*-stable-*' -and $_.Name -notlike '*-preview-*' -or $_.Name -like '*-portable.zip' }
+          gh release upload $tag @($files.FullName) --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
+          # SHA256SUMS.txt は、リリースに実際に載ったファイルから作る
+          $names = @((gh release view $tag --json assets | ConvertFrom-Json).assets.name | Where-Object { $_ -ne 'SHA256SUMS.txt' })
+          New-Item -ItemType Directory -Force sums | Out-Null
+          foreach ($name in $names) {
+            $local = Get-ChildItem downloaded -Recurse -File -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($local) { Copy-Item $local.FullName (Join-Path sums $name) }
+            else { gh release download $tag --pattern $name --dir sums --clobber }
+          }
+          ./build/checksums.ps1 -Dir sums
+          gh release upload $tag sums/SHA256SUMS.txt --clobber
+          # 安定版は下書き（公開はゆかが行う）。プレビュー版は Pre-release として公開する
+          if ('${{ needs.prepare.outputs.prerelease }}' -eq 'true') {
+            gh release edit $tag --notes-file release-notes.md --prerelease --draft=false
+          } else {
+            gh release edit $tag --notes-file release-notes.md --draft=true
+          }
+      - name: Remove the partial draft
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $r = gh release view '${{ github.ref_name }}' --json isDraft 2>$null | ConvertFrom-Json
+          $global:LASTEXITCODE = 0
+          if ($r -and $r.isDraft) { gh release delete '${{ github.ref_name }}' --yes }
+
+  report-failure:
+    needs: [prepare, build, verify, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "${{ github.repository }}" \
+            --title "Release ${{ github.ref_name }} failed" \
+            --body "The release workflow failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}."

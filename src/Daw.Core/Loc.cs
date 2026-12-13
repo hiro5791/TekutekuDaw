@@ -99,9 +99,16 @@ public class Settings
     /// <summary>最近開いたもののうち、まだあるもの。</summary>
     public List<string> RecentExisting() => Recent.Where(File.Exists).ToList();
 
-    /// <summary>TEKUTEKU_SETTINGS で別のファイルを使える（テストで本物の設定を汚さないため）。</summary>
-    static string FilePath => Environment.GetEnvironmentVariable("TEKUTEKU_SETTINGS") is { Length: > 0 } f ? f : Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tekuteku DAW", "settings.json");
+    /// <summary>
+    /// 設定ファイルの場所。TEKUTEKU_SETTINGS があればそれ（テストで本物の設定を汚さないため）。
+    /// ポータブル版（exe の隣に portable.marker がある）は exe の隣の Data フォルダ。ほかは %APPDATA%\Tekuteku DAW。
+    /// </summary>
+    static string FilePath =>
+        Environment.GetEnvironmentVariable("TEKUTEKU_SETTINGS") is { Length: > 0 } f ? f
+        : IsPortable ? Path.Combine(AppContext.BaseDirectory, "Data", "settings.json")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tekuteku DAW", "settings.json");
+
+    public static bool IsPortable => File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.marker"));
 
     public static Settings Load()
     {

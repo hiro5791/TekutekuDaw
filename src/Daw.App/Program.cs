@@ -9,6 +9,10 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+#if DAW_VELOPACK
+        // インストール・更新・アンインストールのときに Velopack が呼ぶ。ふつうの起動ではすぐ戻る
+        Velopack.VelopackApp.Build().Run();
+#endif
         Settings.ApplyLanguage();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try

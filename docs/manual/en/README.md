@@ -240,10 +240,10 @@ Claude can also check its work by looking at a screenshot of the window (`daw sc
 
 ### MCP server
 
-`daw.exe mcp` runs Tekuteku DAW as an MCP server. MCP is a standard way for AI assistants such as Claude to use apps as tools. Register it with Claude Code or the Claude desktop app and Claude can edit the song (the `daw` tool) and look at the window (the `screenshot` tool) from any conversation. To register it with Claude Code, run this in PowerShell (use the folder where `daw.exe` is):
+`daw.exe mcp` runs Tekuteku DAW as an MCP server. MCP is a standard way for AI assistants such as Claude to use apps as tools. Register it with Claude Code or the Claude desktop app and Claude can edit the song (the `daw` tool) and look at the window (the `screenshot` tool) from any conversation. To register it with Claude Code, run this in PowerShell. This is where the installer puts `daw.exe`; for the portable version, use the `daw.exe` in the folder you extracted.
 
 ```powershell
-claude mcp add tekuteku-daw -- "C:\Program Files\Tekuteku DAW\daw.exe" mcp
+claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\daw.exe" mcp
 ```
 
 ## Keyboard

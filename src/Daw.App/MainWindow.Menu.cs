@@ -152,11 +152,20 @@ public partial class MainWindow
         BuildMenu();
     }
 
-    /// <summary>マニュアル：アプリの隣の docs\manual\言語\README.md（無ければ英語）。開発中はリポジトリの中を探す。</summary>
+    /// <summary>
+    /// マニュアル：配布版はアプリの隣の manual\言語\index.html（その言語が無ければ英語）。
+    /// 開発中はリポジトリの docs\manual\言語\README.md を探す。
+    /// </summary>
     static string? FindManual()
     {
+        string[] langs = [Loc.Lang, "en"];
+        foreach (string lang in langs)
+        {
+            string html = Path.Combine(AppContext.BaseDirectory, "manual", lang, "index.html");
+            if (File.Exists(html)) return html;
+        }
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
-            foreach (string lang in new[] { Loc.Lang, "en" })
+            foreach (string lang in langs)
             {
                 string f = Path.Combine(d.FullName, "docs", "manual", lang, "README.md");
                 if (File.Exists(f)) return f;
@@ -192,7 +201,7 @@ public partial class MainWindow
     void NewProject()
     {
         if (ProjectDialog.Show(this, ProjectDialog.Mode.New, Loc.T("app.newSongName")) is not { } r) return;
-        var s = Session.CreateProject(r.Dir, r.Name, r.Bpm);
+        var s = Session.CreateProject(r.Dir, r.Name, r.Bpm, withTrack: true);
         OpenProject(s.FilePath);
     }
 
