@@ -20,7 +20,25 @@ Tekuteku DAW is a music-making app for Windows. You can place notes on screen to
 
 ## Starting and saving
 
-Opening `TekutekuDaw.exe` opens the first song in your "Documents\Tekuteku DAW" folder (it is created if it doesn't exist). To open another song, drag its `.tkd.json` file onto `TekutekuDaw.exe`.
+Opening `TekutekuDaw.exe` shows the start screen. Choose "New project" to start a song, "Open" to pick a song on your PC, or double-click one of the recent projects on the right.
+
+Each song lives in its own folder (a project). New projects go in "Documents\Tekuteku DAW\song name" unless you choose another location when you create one.
+
+```
+Documents\Tekuteku DAW\song name\
+  song name.tkd.json          the song
+  song name.tkd.json.history  change history
+  Audio\                      recordings and imported audio files
+  Exports\                    WAV and MIDI exports (the default export location)
+```
+
+Copy the folder to take the whole song, recordings included, somewhere else. Once a song is open, the File menu offers:
+
+- **New project** (Ctrl+N), **Open** (Ctrl+O), **Recent projects**: close the current song and open another.
+- **Save as** (Ctrl+Shift+S): copy the whole project folder under a new name and open the copy. Handy for trying a different arrangement.
+- **Open the project folder**: show the folder in File Explorer.
+
+Songs made with earlier versions (a `.tkd.json` file outside a project folder, with a "song name.files" folder next to it) still open as they are.
 
 There is no Save button. The song is saved automatically every time you change something. The change history is kept next to it in a `.tkd.json.history` file, so Undo still works after you close and reopen the app (up to 200 steps).
 
@@ -30,11 +48,12 @@ Song files (`.tkd.json`) are plain text, so you can open one in Notepad to see w
 
 ![Arrange view](images/arrange.png)
 
-- **Top row**: play and stop, tempo, time signature, key, undo and redo, WAV and MIDI export, and the display language.
-- **Second row**: switch between Arrange and Piano roll, the track shown, add a track, sound, the length of new notes, grid, quantize, show key notes, chords to part, zoom.
+- **Menu bar**: File (projects and export), Edit, Track, Record, View, Settings (display language), Help.
+- **First row**: play, stop and record, the current position (bar:beat), tempo, time signature, key, metronome, keys, undo and redo. Switch between Arrange, Piano roll and Mixer on the right.
+- **Second row**: only the tools for the current view. In Arrange: the track shown, add a track, sound, zoom. The piano roll adds the length of new notes, grid, quantize, show key notes and chords to part. The Mixer has no second row.
 - **Timeline header** (top of the view): bar numbers, time-signature and tempo changes, markers (yellow tags) and the chord track (purple strip).
-- **Right panel**: the change history, newest first. Blue entries are yours and orange ones are Claude's.
-- **Bottom row**: the cursor position and whether the app is accepting commands from Claude.
+- **Right panel**: the change history, newest first. Blue entries are yours and orange ones are Claude's. Hide it with View > History panel.
+- **Bottom row**: messages, and whether the app is accepting commands from Claude.
 
 Positions are written as "bar:beat". "5:1" is bar 5, beat 1, and "5:2.5" is the offbeat after beat 2 of bar 5 (one eighth note later).
 
@@ -193,7 +212,9 @@ Double-click the top band of the timeline header to put a marker (a label such a
 
 ## Export
 
-- **Export WAV**: an audio file you can use in other apps or in videos.
+Export from the File menu. Files go to the project's Exports folder unless you choose another place.
+
+- **Export WAV** (Ctrl+E): an audio file you can use in other apps or in videos.
 - **Export MIDI**: note data that other music apps (such as Waveform Free) can open. It includes the tempo, time signatures, markers and each track's notes. Drums are written with the standard MIDI drum numbers.
 
 ## Making music with Claude
@@ -218,13 +239,20 @@ Claude can also check its work by looking at a screenshot of the window (`daw sc
 | Home | Move the cursor to the start |
 | Ctrl+Z | Undo |
 | Ctrl+Y | Redo |
+| Ctrl+N / Ctrl+O | New project / Open |
+| Ctrl+Shift+S | Save as |
+| Ctrl+E | Export WAV |
+| Ctrl+T | Add an instrument track |
+| Ctrl+1 / 2 / 3 | Arrange / Piano roll / Mixer |
+| Ctrl++ / Ctrl+- | Zoom in / out |
+| F1 | Open this manual |
 | Delete | Delete the selected clip in the Arrange view |
 | R | Start or stop recording |
 | A–K, W–U, Z, X | Play notes while "⌨ Keys" is on |
 
 ## Language
 
-Choose one of 23 languages from Language on the top row. Your choice is remembered next time. In Arabic and Persian the window is laid out right to left (the timeline still runs left to right).
+Choose one of 23 languages from Settings > Language. Your choice is remembered next time. In Arabic and Persian the window is laid out right to left (the timeline still runs left to right).
 
 ## Commands
 
@@ -238,6 +266,9 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 
 | Command | What it does |
 |---|---|
+| `daw new "song name"` | Create a project folder (`--dir` for the location) |
+| `daw open "project folder"` / `daw projects` | Open in the app / list recent projects |
+| `daw save-as "new name"` | Save the whole project under a new name |
 | `daw state` | Show the song: tracks, clips, notes, chords and markers |
 | `daw add-notes --track Melody --melody "C4/1 D4/1 E4/2" --at 5:1` | Place notes in order (pitch/length, `-` is a rest) |
 | `daw chords "C G Am F" --at 1:1` | Put chords on the chord track |

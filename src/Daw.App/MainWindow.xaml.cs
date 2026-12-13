@@ -42,6 +42,8 @@ public partial class MainWindow : Window
         Session = File.Exists(path)
             ? Session.Open(path)
             : Session.Create(path, Path.GetFileName(path).Split('.')[0], 120, withTrack: true);
+        Settings.AddRecent(Session.FilePath);
+        SidePanel.Visibility = _settings.ShowHistory ? Visibility.Visible : Visibility.Collapsed;
         _trackId = Session.Project.Tracks.FirstOrDefault()?.Id;
 
         Roll.Session = Session;
@@ -107,11 +109,10 @@ public partial class MainWindow : Window
         TempoLabel.Text = Loc.T("ui.tempo");
         TimeSigLabel.Text = Loc.T("ui.timeSig");
         KeyLabel.Text = Loc.T("ui.key");
-        UndoBtn.Content = Loc.T("ui.undo");
-        RedoBtn.Content = Loc.T("ui.redo");
-        WavBtn.Content = Loc.T("ui.exportWav");
-        MidiBtn.Content = Loc.T("ui.exportMidi");
-        LanguageLabel.Text = Loc.T("ui.language");
+        UndoBtn.ToolTip = Loc.T("ui.undo") + " (Ctrl+Z)";
+        RedoBtn.ToolTip = Loc.T("ui.redo") + " (Ctrl+Y)";
+        PosText.ToolTip = Loc.T("ui.positionTip");
+        BuildMenu();
         ArrangeTab.Content = Loc.T("ui.viewArrange");
         RollTab.Content = Loc.T("ui.viewRoll");
         MixerTab.Content = Loc.T("ui.viewMixer");
@@ -141,8 +142,6 @@ public partial class MainWindow : Window
         GridCombo.ItemsSource = GridKeys.Select(k => Loc.T(k)).ToList();
         GridCombo.SelectedIndex = gi;
         ScaleCheck.IsChecked = Roll.ShowScale;
-        LanguageCombo.ItemsSource = Loc.Languages.Select(l => l.Name).ToList();
-        LanguageCombo.SelectedIndex = Array.FindIndex(Loc.Languages, l => l.Code == Loc.Lang);
         _refreshing = false;
         RefreshAll();
     }
@@ -167,7 +166,8 @@ public partial class MainWindow : Window
         InstrumentCombo.IsEnabled = sel != null && !sel.IsAudio;
         SoundBtn.IsEnabled = sel != null && sel.Instrument != "drums" && !sel.IsAudio;
         LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T(_view == "mixer" ? "ui.hintMixer" : _view == "arrange" ? "ui.hintArrange" : sel?.IsDrums == true ? "ui.hintDrums" : "ui.hint");
-        if (_view == "mixer") _mixer.Build(p, _trackId);
+        if (_view == "mixer") { _mixer.Build(p, _trackId); _mixer.Fit(MixerView.ActualHeight); }
+        RefreshMenu();
 
         HistoryList.ItemsSource = Session.History.Reverse()
             .Select(e => new HistoryRow(
@@ -211,6 +211,9 @@ public partial class MainWindow : Window
         ArrangeTab.IsChecked = view == "arrange";
         RollTab.IsChecked = view == "roll";
         MixerTab.IsChecked = view == "mixer";
+        // 2段目は、いまの画面で使う道具だけを出す
+        ContextBar.Visibility = view == "mixer" ? Visibility.Collapsed : Visibility.Visible;
+        RollTools.Visibility = view == "roll" ? Visibility.Visible : Visibility.Collapsed;
         RefreshAll();
     }
 
@@ -226,7 +229,7 @@ public partial class MainWindow : Window
     {
         RollCursor.Margin = new Thickness(Roll.Layout.X(_cursor), 0, 0, 0);
         ArrCursor.Margin = new Thickness(Arrange.Layout.X(_cursor), 0, 0, 0);
-        PosText.Text = Loc.T("ui.position", Session.Project.FormatPos(_cursor));
+        PosText.Text = Session.Project.FormatPos(_cursor);
     }
 
     /// <summary>その位置が見えるように横へスクロールする。</summary>
@@ -258,7 +261,7 @@ public partial class MainWindow : Window
         ArrPlayhead.Margin = new Thickness(xa, 0, 0, 0);
         var (sv, x) = _view == "roll" ? (RollScroll, xr) : (ArrangeScroll, xa);
         if (x > sv.HorizontalOffset + sv.ViewportWidth - 30 || x < sv.HorizontalOffset) sv.ScrollToHorizontalOffset(Math.Max(0, x - 60));
-        PosText.Text = Loc.T("ui.position", Session.Project.FormatPos(beat));
+        PosText.Text = Session.Project.FormatPos(beat);
     }
 
     // ---- 画面と Claude の両方から呼ぶ操作 ----
@@ -337,6 +340,19 @@ public partial class MainWindow : Window
             case "/record/stop": return Ok(IsRecording ? StopRecording() : _lastRecMessage ?? "");
             case "/metronome": return Ok(SetMetronome(body["on"]?.GetValue<bool>() ?? !_settings.Metronome));
             case "/devices": return DevicesJson();
+            case "/open":
+            {
+                string file = body["path"]?.ToString() ?? throw new DawException(Loc.T("err.missing", "path"));
+                ProjectIO.Load(file);
+                Dispatcher.BeginInvoke(() => OpenProject(file));
+                return Ok(Loc.T("msg.opening", Path.GetFileName(file).Split('.')[0]));
+            }
+            case "/save-as":
+            {
+                string file = Session.SaveAs(body["dir"]?.ToString() ?? Session.DefaultDir, body["name"]?.ToString() ?? throw new DawException(Loc.T("err.missing", "name")));
+                Dispatcher.BeginInvoke(() => OpenProject(file));
+                return Ok(Loc.T("cli.created", file));
+            }
             case "/rec-settings": return Ok(SetRecordSettings(body));
             case "/status":
                 return new JsonObject
@@ -563,14 +579,15 @@ public partial class MainWindow : Window
         RefreshAll();
     }
 
+    void MixerView_SizeChanged(object sender, SizeChangedEventArgs e) => _mixer.Fit(MixerView.ViewportHeight > 0 ? MixerView.ViewportHeight : e.NewSize.Height);
+
     void ZoomOut_Click(object sender, RoutedEventArgs e) => Zoom(1 / 1.25);
     void ZoomIn_Click(object sender, RoutedEventArgs e) => Zoom(1.25);
 
-    void LanguageCombo_Changed(object sender, SelectionChangedEventArgs e)
+    void SetLanguage(string code)
     {
-        if (_refreshing || LanguageCombo.SelectedIndex < 0) return;
-        string code = Loc.Languages[LanguageCombo.SelectedIndex].Code;
-        new Settings { Language = code }.Save();
+        _settings.Language = code;
+        _settings.Save();
         Loc.SetLanguage(code);
     }
 
@@ -730,7 +747,8 @@ public partial class MainWindow : Window
 
     void Export(string filter, string ext, Action<string> write)
     {
-        var dlg = new SaveFileDialog { Filter = filter, FileName = Session.Project.Title + ext };
+        Directory.CreateDirectory(Session.ExportDir);
+        var dlg = new SaveFileDialog { Filter = filter, FileName = Session.Project.Title + ext, InitialDirectory = Session.ExportDir };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
@@ -745,6 +763,7 @@ public partial class MainWindow : Window
         base.OnPreviewKeyDown(e);
         if (Keyboard.FocusedElement is TextBox) return;
         bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+        if (MenuShortcut(e)) { e.Handled = true; return; }
         if (KeyboardNote(e, true)) { e.Handled = true; return; }
         if (e.Key == Key.Space) { if (_player.IsPlaying || IsRecording) StopPlayback(); else Play(); e.Handled = true; }
         else if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.None) { Rec_Click(this, e); e.Handled = true; }

@@ -80,8 +80,27 @@ public class Settings
     public int CountIn { get; set; } = 1;
     /// <summary>録音のずれの補正（ミリ秒）。録った音が遅れて置かれるときに増やす</summary>
     public int LatencyMs { get; set; }
+    /// <summary>最近開いたプロジェクト（新しい順）</summary>
+    public List<string> Recent { get; set; } = [];
+    /// <summary>右の履歴の欄を出すか</summary>
+    public bool ShowHistory { get; set; } = true;
 
-    static string FilePath => Path.Combine(
+    /// <summary>最近開いたものの先頭に入れて保存する。</summary>
+    public static void AddRecent(string path)
+    {
+        var s = Load();
+        path = Path.GetFullPath(path);
+        s.Recent.RemoveAll(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase));
+        s.Recent.Insert(0, path);
+        if (s.Recent.Count > 12) s.Recent.RemoveRange(12, s.Recent.Count - 12);
+        s.Save(true);
+    }
+
+    /// <summary>最近開いたもののうち、まだあるもの。</summary>
+    public List<string> RecentExisting() => Recent.Where(File.Exists).ToList();
+
+    /// <summary>TEKUTEKU_SETTINGS で別のファイルを使える（テストで本物の設定を汚さないため）。</summary>
+    static string FilePath => Environment.GetEnvironmentVariable("TEKUTEKU_SETTINGS") is { Length: > 0 } f ? f : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tekuteku DAW", "settings.json");
 
     public static Settings Load()
@@ -90,8 +109,12 @@ public class Settings
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }
 
-    public void Save()
+    /// <summary>保存する。最近開いたものは、ファイルにあるものを残す（窓ごとに古い一覧で上書きしないため）。</summary>
+    public void Save() => Save(false);
+
+    void Save(bool withRecent)
     {
+        if (!withRecent) Recent = Load().Recent;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);

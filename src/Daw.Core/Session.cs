@@ -76,6 +76,80 @@ public class Session
         return s;
     }
 
+    /// <summary>
+    /// プロジェクトをフォルダで作る：親フォルダ\曲名\曲名.tkd.json と、録音・書き出しのフォルダ。
+    /// </summary>
+    public static Session CreateProject(string parentDir, string name, double bpm = 120)
+    {
+        name = name.Trim();
+        if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new DawException(Loc.T("err.projectName", name));
+        string dir = Path.Combine(parentDir, name);
+        if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) throw new DawException(Loc.T("err.exists", dir));
+        Directory.CreateDirectory(dir);
+        var s = Create(Path.Combine(dir, name + ".tkd.json"), name, bpm);
+        s.Project.AudioDir = Loc.T("dir.audio");
+        s.Project.ExportDir = Loc.T("dir.export");
+        Directory.CreateDirectory(Path.Combine(dir, s.Project.AudioDir));
+        Directory.CreateDirectory(Path.Combine(dir, s.Project.ExportDir));
+        s.Save();
+        return s;
+    }
+
+    /// <summary>プロジェクトが自分のフォルダを持っているか（古い形は曲のファイルとフォルダが並んでいるだけ）</summary>
+    public bool IsFolderProject => Project.AudioDir != null;
+
+    /// <summary>録音・読み込んだ音声を入れるフォルダ。</summary>
+    public string AudioDir => Path.Combine(BaseDir, Project.AudioDir ?? Path.GetFileName(FilePath).Split('.')[0] + ".files");
+
+    /// <summary>書き出しの最初のフォルダ。</summary>
+    public string ExportDir => Project.ExportDir != null ? Path.Combine(BaseDir, Project.ExportDir) : BaseDir;
+
+    public string Name => Path.GetFileName(FilePath).Split('.')[0];
+
+    /// <summary>
+    /// 別名で保存：プロジェクトを丸ごと 親フォルダ\新しい名前 に写す。戻り値は新しい曲のファイル。
+    /// 古い形の曲は、曲のファイルと音声のフォルダだけを写して、フォルダの形にする。
+    /// </summary>
+    public string SaveAs(string parentDir, string newName)
+    {
+        newName = newName.Trim();
+        if (newName.Length == 0 || newName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new DawException(Loc.T("err.projectName", newName));
+        string dir = Path.Combine(parentDir, newName);
+        if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) throw new DawException(Loc.T("err.exists", dir));
+        if (IsFolderProject && Path.GetFullPath(dir).StartsWith(Path.GetFullPath(BaseDir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new DawException(Loc.T("err.saveInside"));
+        Directory.CreateDirectory(dir);
+        var p = ProjectIO.FromJson(ProjectIO.ToJson(Project, false));
+        if (IsFolderProject)
+        {
+            CopyDir(BaseDir, dir, skip: f => Path.GetFullPath(f).Equals(FilePath, StringComparison.OrdinalIgnoreCase) || Path.GetFullPath(f).Equals(HistoryPath, StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            if (Directory.Exists(AudioDir)) CopyDir(AudioDir, Path.Combine(dir, Path.GetFileName(AudioDir)), _ => false);
+            p.AudioDir = Path.GetFileName(AudioDir);
+            p.ExportDir = Loc.T("dir.export");
+            Directory.CreateDirectory(Path.Combine(dir, p.AudioDir));
+            Directory.CreateDirectory(Path.Combine(dir, p.ExportDir));
+        }
+        if (p.Title == Name || p.Title.Length == 0) p.Title = newName;
+        string path = Path.Combine(dir, newName + ".tkd.json");
+        ProjectIO.Save(p, path);
+        if (File.Exists(HistoryPath)) File.Copy(HistoryPath, path + ".history");
+        return path;
+    }
+
+    static void CopyDir(string from, string to, Func<string, bool> skip)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var f in Directory.GetFiles(from))
+            if (!skip(f)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+        foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)), skip);
+    }
+
+    /// <summary>プロジェクトを置く最初の場所：ドキュメント\Tekuteku DAW</summary>
+    public static string DefaultDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Tekuteku DAW");
+
     void Save()
     {
         ProjectIO.Save(Project, FilePath);
@@ -978,7 +1052,7 @@ public class Session
         return rel.StartsWith("..") || Path.IsPathRooted(rel) ? full : rel.Replace('\\', '/');
     }
 
-    /// <summary>サンプルのファイルを曲の隣のフォルダ（曲名.files）に写して、曲と一緒に持ち運べるようにする。</summary>
+    /// <summary>サンプルや音声のファイルをプロジェクトの「録音」（前の版の曲は隣の「曲名.files」）に写して、曲と一緒に持ち運べるようにする。</summary>
     string ImportFile(string file)
     {
         string src = Path.GetFullPath(Path.IsPathRooted(file) ? file : Path.Combine(Environment.CurrentDirectory, file));
@@ -989,7 +1063,7 @@ public class Session
             throw new DawException(Loc.T("err.fileMissing", file));
         }
         if (!Path.GetRelativePath(BaseDir, src).StartsWith("..")) return StorePath(src);
-        string dir = Path.Combine(BaseDir, Path.GetFileName(FilePath).Split('.')[0] + ".files");
+        string dir = AudioDir;
         Directory.CreateDirectory(dir);
         string dest = Path.Combine(dir, Path.GetFileName(src));
         if (!File.Exists(dest) || new FileInfo(dest).Length != new FileInfo(src).Length) File.Copy(src, dest, true);

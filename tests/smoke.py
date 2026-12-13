@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DAW = ROOT / "src" / "Daw.Cli" / "bin" / "Debug" / "net10.0-windows" / "daw.exe"
 TMP = Path(tempfile.mkdtemp(prefix="daw_smoke_"))
 PROJ = TMP / "smoke.tkd.json"
-ENV = dict(os.environ, TEKUTEKU_PROJECT=str(PROJ), TEKUTEKU_LANG="ja")
+ENV = dict(os.environ, TEKUTEKU_PROJECT=str(PROJ), TEKUTEKU_LANG="ja", TEKUTEKU_SETTINGS=str(TMP / "settings.json"))
 failures = []
 
 
@@ -391,6 +391,25 @@ notes = [n for c in state()["tracks"][1]["clips"] for n in c["notes"]]
 check("鍵盤の録音で音が入る（置いた人はあなた）", len(notes) == 2 and all(n["by"] == "user" for n in notes), notes)
 out = daw("devices").stdout
 check("daw devices が動く", len(out.splitlines()) >= 3, out)
+
+# ---- プロジェクトのフォルダ ----
+pdir = TMP / "projects"
+daw("new", "曲A", "--dir", str(pdir), "--bpm", "90")
+pa = pdir / "曲A" / "曲A.tkd.json"
+check("プロジェクトのフォルダができる（曲・録音・書き出し）", pa.exists() and (pdir / "曲A" / "録音").is_dir() and (pdir / "曲A" / "書き出し").is_dir(), list((pdir / "曲A").iterdir()) if (pdir / "曲A").exists() else None)
+ENV["TEKUTEKU_PROJECT"] = str(pa)
+daw("import-audio", "--file", src, "--at", "1:1")
+check("読み込んだ音は「録音」に入る", (pdir / "曲A" / "録音" / Path(src).name).exists())
+daw("save-as", "曲B", "--dir", str(pdir))
+pb = pdir / "曲B" / "曲B.tkd.json"
+check("別名で保存で丸ごと写る", pb.exists() and (pdir / "曲B" / "録音" / Path(src).name).exists())
+check("別名の曲の題が新しい名前になる", json.loads(pb.read_text(encoding="utf-8"))["title"] == "曲B")
+out = daw("projects").stdout
+check("最近のプロジェクトに出る（新しい順）", out.index("曲B") < out.index("曲A"), out)
+r = daw("new", "曲A", "--dir", str(pdir), ok=False)
+check("同じ名前のプロジェクトはエラー", r.returncode == 1, r.stderr)
+r = daw("new", "a:b", "--dir", str(pdir), ok=False)
+check("使えない文字の名前はエラー", r.returncode == 1, r.stderr)
 
 print()
 print("すべて OK" if not failures else f"NG {len(failures)}件: {', '.join(failures)}")

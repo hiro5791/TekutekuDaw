@@ -47,7 +47,6 @@ public partial class MainWindow
         MetroBtn.ToolTip = Loc.T("ui.metronomeTip");
         KeysBtn.Content = Loc.T("ui.keys");
         KeysBtn.ToolTip = Loc.T("ui.keysTip");
-        RecSetBtn.Content = Loc.T("ui.recSettings");
     }
 
     PlayOptions PlayOpts(bool rec) => new(_settings.Metronome, rec ? _settings.CountIn : 0, rec);
@@ -141,7 +140,7 @@ public partial class MainWindow
         _player.Stop();
         if (_recAudio)
         {
-            string dir = Path.Combine(Session.BaseDir, Path.GetFileName(Session.FilePath).Split('.')[0] + ".files");
+            string dir = Session.AudioDir;
             var inputs = Devices.AudioInputs();
             _rec.Start(Devices.Pick(inputs, _settings.AudioInput), Path.Combine(dir, $"rec_{DateTime.Now:yyyyMMdd_HHmmss}.wav"));
         }

@@ -101,9 +101,32 @@ static class Program
 
         if (cmd == "new")
         {
-            string path = Arg(1, "<path>");
-            Session.Create(path, Opt("title") ?? Path.GetFileName(path).Split('.')[0], OptD("bpm", 120));
-            Console.WriteLine(Loc.T("cli.created", Path.GetFullPath(path)));
+            string path = Arg(1, "<name>");
+            if (path.EndsWith(".tkd.json", StringComparison.OrdinalIgnoreCase))
+            {
+                // ファイルだけの曲（前からの形）
+                Session.Create(path, Opt("title") ?? Path.GetFileName(path).Split('.')[0], OptD("bpm", 120));
+                Console.WriteLine(Loc.T("cli.created", Path.GetFullPath(path)));
+            }
+            else
+            {
+                var s = Session.CreateProject(Path.GetFullPath(Opt("dir") ?? Session.DefaultDir), path, OptD("bpm", 120));
+                Settings.AddRecent(s.FilePath);
+                Console.WriteLine(Loc.T("cli.created", s.FilePath));
+            }
+            return;
+        }
+        if (cmd == "projects")
+        {
+            foreach (var p in Settings.Load().RecentExisting()) Console.WriteLine($"{Path.GetFileName(p).Split('.')[0]}  {p}");
+            return;
+        }
+        if (cmd == "open")
+        {
+            string path = Path.GetFullPath(Arg(1, "<project>"));
+            if (Directory.Exists(path)) path = Directory.GetFiles(path, "*.tkd.json").FirstOrDefault() ?? throw new DawException(Loc.T("err.fileMissing", path));
+            if (PingApp() == null) throw new DawException(Loc.T("cli.appOnly"));
+            Console.WriteLine(Post("/open", new JsonObject { ["path"] = path })["message"]);
             return;
         }
 
@@ -391,6 +414,16 @@ static class Program
                 if (Opt("seconds") is { } sec) o["seconds"] = D(sec);
                 if (Opt("bars") is { } bars) o["bars"] = D(bars);
                 Console.WriteLine(Post("/record", o)["message"]);
+                break;
+            }
+            case "save-as":
+            {
+                string name = Arg(1, "<name>");
+                string dir = Path.GetFullPath(Opt("dir") ?? Session.DefaultDir);
+                if (ViaApp) { Console.WriteLine(Post("/save-as", new JsonObject { ["name"] = name, ["dir"] = dir })["message"]); break; }
+                string path = Session.Open(_project!).SaveAs(dir, name);
+                Settings.AddRecent(path);
+                Console.WriteLine(Loc.T("cli.created", path));
                 break;
             }
             case "record-stop":

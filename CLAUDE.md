@@ -18,18 +18,21 @@ dotnet build
 
 `src/Daw.Cli/bin/Debug/net10.0-windows/daw.exe help` に一覧がある。日本語で出すには環境変数 `TEKUTEKU_LANG=ja`。
 
+- プロジェクトは1曲1フォルダ：`ドキュメント\Tekuteku DAW\曲名\`（`曲名.tkd.json`・履歴・「録音」・「書き出し」）。`daw new 曲名 [--dir]` で作る（`.tkd.json` で終わるパスを渡すと前からのファイルだけの曲）。`daw open <フォルダ>`（アプリで開く）、`daw save-as 新しい名前`（フォルダごと写して開く）、`daw projects`（最近の一覧）。前の版の曲（ファイル＋隣の「曲名.files」）もそのまま開ける。
+- アプリの画面：メニュー（ファイル・編集・トラック・録音・表示・設定・ヘルプ）、1行目は再生・録音・位置・テンポ・拍子・キー・メトロノーム・鍵盤・元に戻すと画面の切り替え、2行目はいまの画面の道具だけ。引数なしで起動すると最初の画面（新しいプロジェクト・開く・最近）。
+- 設定は %APPDATA%\Tekuteku DAW\settings.json。テストでは `TEKUTEKU_SETTINGS` で別のファイルにする（ゆかの「最近のプロジェクト」を汚さない）。
 - アプリが同じプロジェクトを開いていれば、コマンドはアプリに届き、画面にすぐ出る。開いていなければプロジェクトファイル（`*.tkd.json`）を直接書き換える。
 - **アプリのウィンドウをクリックやキー入力で操作しない。** 画面を見たいときは `daw screenshot <png>`、曲の中身は `daw state`、音は `daw export wav` で書き出して確かめる。
 - 位置は拍の数（4分音符＝1、先頭＝0）か "小節:拍"（"5:1"＝5小節目の1拍目、どちらも1から数える）。長さは拍。中央のドは C4（60）。
 - 音はトラックの「クリップ」に入る。クリップの中の音の位置はクリップの頭から数える（`daw state` は曲の頭からの位置で表示する）。クリップは id（`c12`）か名前で指定できる。
 - コード進行はコードトラック（`daw chords`）に置き、伴奏は `daw chords-to-track` で作れる。ドラムは `daw drums`。
-- 音色は `daw sounds` で一覧。内蔵シンセは `daw sound --track T --cutoff 1200 …`（プリセットとの差だけをトラックの `sound` に保存）、手持ちの音は `daw sample`（曲の隣の「曲名.files」に写す）、SoundFont は `daw soundfont`（写さず場所を覚える。置き場所は ドキュメント\Tekuteku DAW\SoundFonts）、中身は `daw soundfont-list`。
+- 音色は `daw sounds` で一覧。内蔵シンセは `daw sound --track T --cutoff 1200 …`（プリセットとの差だけをトラックの `sound` に保存）、手持ちの音は `daw sample`（プロジェクトの「録音」に写す）、SoundFont は `daw soundfont`（写さず場所を覚える。置き場所は ドキュメント\Tekuteku DAW\SoundFonts）、中身は `daw soundfont-list`。
 - ミキサーは `daw mixer` で一覧。エフェクトは `daw effects` で種類と項目、`daw add-effect` / `set-effect <id>` / `remove-effect`、センドは `daw send --track T --bus B --level 0.3`。新しい曲にはリバーブとディレイのバスが最初からある。音の流れ：トラック → エフェクト → 音量・パン → マスター（センドはフェーダーのあとからバスへ）→ マスターのエフェクト → 音量。
 - オートメーションは `daw automation --track T --param volume|pan|send:バス名|f12.cutoff --points "1:1=0.8, 9:1=0.2"`（`--bus` `--master` も可、`--clear` で消す）、一覧は `daw automation-list`。点のあいだは直線、エフェクトの値は 256 フレームごとに読み直す。
-- 録音：オーディオトラック（`add-track --audio`）はマイク、楽器のトラックは鍵盤（MIDI キーボード・PC のキーボード）。`daw record --track T --from 5:1 --bars 4`（アプリが要る）、`daw import-audio`、`trim-clip`、`set-clip --gain --fade-in --fade-out`、`devices`、`rec-settings`、`metronome on|off`。録った音は「曲名.files」に置く。音声のクリップはテンポで伸び縮みしない。
+- 録音：オーディオトラック（`add-track --audio`）はマイク、楽器のトラックは鍵盤（MIDI キーボード・PC のキーボード）。`daw record --track T --from 5:1 --bars 4`（アプリが要る）、`daw import-audio`、`trim-clip`、`set-clip --gain --fade-in --fade-out`、`devices`、`rec-settings`、`metronome on|off`。録った音はプロジェクトの「録音」フォルダに置く。音声のクリップはテンポで伸び縮みしない。
 - **SoundFont などのファイルをダウンロードするときは、ゆかに了承を取る**（配布元と利用条件も伝える）。
 - 変更を確かめるときは `daw state --brief`（音を省く）、`daw export arrange <png>`（編曲画面の画像）、`daw export png <png> --track T`（ピアノロールの画像）。
-- 動作の確認は `python tests/smoke.py`（コマンド・MIDI・WAV の音の高さとテンポ、音色・サンプラー・SoundFont・ミキサー。SoundFont は `tests/make_test_sf2.py` で小さなものを作って使う）。
+- 動作の確認は `python tests/smoke.py`（コマンド・MIDI・WAV の音の高さとテンポ、音色・サンプラー・SoundFont・ミキサー・録音・プロジェクトのフォルダ。SoundFont は `tests/make_test_sf2.py` で小さなものを作って使う）。
 
 ## 守ること
 

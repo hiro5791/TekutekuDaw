@@ -10,13 +10,13 @@ static class Program
     static void Main(string[] args)
     {
         Settings.ApplyLanguage();
-        // 開くプロジェクト：引数で指定。無ければ「ドキュメント\Tekuteku DAW」の最初の曲
-        string path = args.Length > 0
-            ? args[0]
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Tekuteku DAW", Loc.T("app.firstSong") + ".tkd.json");
-        var app = new Application();
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
         {
+            // 開くプロジェクト：引数で指定。無ければ最初の画面で選ぶ
+            string? path = args.Length > 0 ? args[0] : StartWindow.Show();
+            if (path == null) return;
+            app.ShutdownMode = ShutdownMode.OnLastWindowClose;
             app.Run(new MainWindow(path));
         }
         catch (DawException e)

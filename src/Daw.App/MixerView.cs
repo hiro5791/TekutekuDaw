@@ -22,7 +22,16 @@ public sealed class MixerView(StackPanel root, Window owner)
     /// <summary>曲を変えずに試しに鳴らす（エフェクトの窓で値を動かしているあいだ）</summary>
     public Action<Project?> Preview = _ => { };
 
-    const double StripW = 126, FaderH = 170;
+    const double StripW = 126, FaderH = 170, OtherH = 360;
+    readonly List<Grid> _faders = [];
+    double _faderH = FaderH;
+
+    /// <summary>窓の高さに合わせてフェーダーを伸ばす（下に空きを作らない）。</summary>
+    public void Fit(double viewportHeight)
+    {
+        _faderH = Math.Clamp(viewportHeight - OtherH, FaderH, 480);
+        foreach (var g in _faders) g.Height = _faderH;
+    }
     static readonly Brush StripBg = new SolidColorBrush(Color.FromRgb(0xF7, 0xF8, 0xFA));
     static readonly Brush BusBg = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xF7));
     static readonly Brush MasterBg = new SolidColorBrush(Color.FromRgb(0xE8, 0xEC, 0xF1));
@@ -45,6 +54,7 @@ public sealed class MixerView(StackPanel root, Window owner)
         _building = true;
         root.Children.Clear();
         _meters.Clear();
+        _faders.Clear();
         for (int i = 0; i < p.Tracks.Count; i++)
         {
             var t = p.Tracks[i];
@@ -175,7 +185,8 @@ public sealed class MixerView(StackPanel root, Window owner)
         else bottom.Children.Add(new Border { Height = 40 });   // パンの無いマスターも、フェーダーの位置をそろえる
 
         // フェーダーとメーター
-        var grid = new Grid { Height = FaderH, Margin = new Thickness(6, 8, 6, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        var grid = new Grid { Height = _faderH, Margin = new Thickness(6, 8, 6, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        _faders.Add(grid);
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
         var fader = new Slider { Orientation = Orientation.Vertical, Minimum = 0, Maximum = 1.5, Value = volume, ToolTip = Loc.T("ui.faderTip") };
@@ -379,7 +390,7 @@ public sealed class MixerView(StackPanel root, Window owner)
 
     static void Set(Rectangle rc, double v)
     {
-        double h = (FaderH - 10) * v;
+        double h = Math.Max(0, ((rc.Parent as FrameworkElement)?.ActualHeight ?? FaderH) - 10) * v;
         rc.Height = h;
         rc.Fill = v > 60 / 66.0 ? Red : v > 48 / 66.0 ? Yellow : Green;   // 0 dB・-12 dB で色を変える
     }

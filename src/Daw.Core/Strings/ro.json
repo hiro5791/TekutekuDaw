@@ -1,6 +1,8 @@
 {
   "app.name": "Tekuteku DAW",
   "app.firstSong": "Prima mea melodie",
+  "app.copySuffix": "copie",
+  "app.newSongName": "Melodie nouă",
 
   "who.user": "Tu",
   "who.claude": "Claude",
@@ -160,6 +162,17 @@
   "ui.clipFadeTitle": "Fade-uri",
   "ui.clipFadePrompt": "Fade-in și fade-out în secunde (ex. 0.05 0.5)",
   "ui.audioMissing": "Fișierul audio lipsește",
+  "ui.changeFolder": "Schimbă locația…",
+  "ui.create": "Creează",
+  "ui.save": "Salvează",
+  "ui.fileProject": "Proiect Tekuteku DAW",
+  "ui.noRecent": "Nimic încă. Începeți cu „Proiect nou” din stânga.",
+  "ui.positionTip": "Poziția curentă (măsură:timp)",
+  "ui.projectFolder": "Locație",
+  "ui.projectName": "Nume",
+  "ui.projectWhere": "Proiectul va fi creat în: {0} (înregistrările și exporturile ajung tot în acest folder)",
+  "ui.startNewSub": "Începe cu o melodie goală",
+  "ui.startOpenSub": "Deschide o melodie de pe acest PC",
 
   "len.whole": "Notă întreagă",
   "len.half": "Doime",
@@ -181,6 +194,8 @@
   "msg.metronomeOff": "Metronom oprit",
   "msg.keysOn": "Cântați cu tastatura PC-ului: A S D F G H J K sunt clapele albe, W E T Y U clapele negre (A este {0}). Z și X schimbă octava",
   "msg.keysOctave": "Tasta A este acum {0}",
+  "msg.autoSaved": "Fiecare modificare este salvată automat",
+  "msg.opening": "Se deschide „{0}”",
 
   "op.addTrack": "Pistă adăugată: „{0}”",
   "op.removeTrack": "Pistă eliminată: „{0}”",
@@ -337,6 +352,9 @@
   "err.noDevice": "Dispozitivul nu a fost găsit: {0} (disponibile: {1})",
   "err.latency": "Introduceți corecția de latență în milisecunde, de la -500 la 1000",
   "err.fadeFormat": "Introduceți două valori în secunde, „intrare ieșire” (ex. 0.05 0.5)",
+  "err.openFailed": "Nu se poate deschide {0} ({1})",
+  "err.projectName": "Numele proiectului conține caractere care nu pot fi folosite: {0}",
+  "err.saveInside": "Nu se poate salva în folderul propriu al proiectului",
 
   "cli.error": "Eroare: {0}",
   "cli.viaApp": "(prin aplicație)",
@@ -488,5 +506,31 @@
   "fxc.highpass": "Trece-sus (taie joasele)",
   "fxc.bandpass": "Trece-bandă (păstrează o bandă)",
 
-  "cli.help": "daw: editează o piesă fără a folosi fereastra\n\nO poziție este un număr de bătăi (pătrime = 1, începutul piesei = 0) sau \"măsură:bătaie\" (\"5:1\" = măsura 5, bătaia 1). Duratele sunt în bătăi.\nÎnălțimile sunt nume precum C4 (do central = 60) sau numere 0–127. Tobele acceptă și nume precum kick, snare și hh.\nDacă aplicația are deschis același proiect, modificările apar imediat pe ecran. Altfel, fișierul este editat direct.\n\nPiesă și fișier\n  daw new <path> [--title Title] [--bpm 120]    creează un proiect nou\n  daw state [--brief]                           afișează piesa (--brief omite notele)\n  daw json / daw history                        afișează JSON-ul / istoricul modificărilor\n  daw title <title> / daw key <key>             titlul piesei / tonalitatea (ex. C, Am)\n  daw tempo <BPM> [--at 9:1] / daw remove-tempo --at 9:1\n  daw time-sig 3/4 [--bar 1] / daw remove-time-sig --bar 9\n  daw undo / daw redo\n\nPiste\n  daw add-track --name Name [--instrument inst]  vezi instrumentele cu daw sounds\n  daw set-track --track T [--name] [--instrument] [--volume 0–1.5] [--pan -1–1] [--mute true|false] [--solo true|false]\n  daw move-track --track T --to 1 / daw remove-track --track T\n\nMixer\n  daw mixer                                     volumul, efectele și trimiterile pistelor, busurilor și masterului\n  daw effects                                   listează efectele și parametrii lor\n  daw add-effect (--track T | --bus B | --master) --type reverb [--mix 0.3] [--index 1]\n  daw set-effect f12 [--mix 0.5] [--time default] [--bypass | --on]\n  daw move-effect f12 --to 1 / daw remove-effect f12\n  daw send --track T --bus Reverb --level 0.3  cantitatea trimisă (0 o oprește)\n  daw add-bus [--name Name] [--type reverb] / daw set-bus --bus B [--volume] [--pan] [--mute true|false] / daw remove-bus --bus B\n  daw master --volume 0.9\n  daw automation (--track T | --bus B | --master) --param volume|pan|send:Reverb|f12.cutoff --points \"1:1=0.8, 9:1=0.2\" [--clear]\n      schimbă o valoare pe parcursul piesei (--clear o elimină)\n  daw automation-list                           listează automatizarea\n\nÎnregistrare:\n  daw add-track --audio --name Vocal\n  daw import-audio --file voice.wav [--track T] [--at 5:1] [--offset 0.5] [--replace]\n      plasează un fișier audio (fără --track, pe o pistă audio nouă)\n  daw trim-clip --clip c12 [--start 5:2] [--end 9:1]   taie sau extinde marginile unui clip\n  daw set-clip --clip c12 [--gain -3] [--fade-in 0.05] [--fade-out 0.5] [--name N]\n      câștigul, fade-urile și numele clipului\n  daw record [--track T] [--from 5:1] [--bars 4 | --seconds 10]\n      înregistrează (necesită aplicația; pistele audio: microfonul, pistele de instrument: clapele)\n  daw record-stop                               oprește înregistrarea\n  daw devices                                   listează microfoanele și claviaturile MIDI\n  daw rec-settings [--input 1] [--midi 1] [--count-in 1] [--latency 0] [--metronome on|off]\n      setări de înregistrare\n  daw metronome on|off                          metronom\n\nSunete\n  daw sounds                                    sunete integrate, parametri reglabili și SoundFonturi\n  daw sound --track T [--wave saw] [--attack 0.2] [--cutoff 1200] ... [--reset] [--show]   reglează un sunet de sintetizator integrat\n  daw sample --track T --file sound.wav [--root C4] [--keys C2 | C2-B2] [--oneshot] [--loop] [--add] [--drums]\n  daw soundfont --track T --file GM.sf2 [--preset 0] [--bank 0] [--name Piano] [--drums]\n  daw soundfont-list <file.sf2> [--find piano]   listează preseturile dintr-un SoundFont\n\nNote\n  daw add-notes --track T --melody \"C4/1 D4/0.5 -/1\" [--at 5:1]   înălțime/durată în ordine (- este pauză)\n  daw add-notes --track T --notes \"C4:0:1,E4:1:1\"                 înălțime:start:durată[:velocity]\n  daw add-chord --track T --chord Am7 [--at 0] [--length 4] [--octave 3]\n  daw update-note --id n5 [--pitch] [--start] [--length] [--velocity]\n  daw drums --track T [--at 1:1] [--step 0.25] [--repeat 4] [--keep] --kick \"x...x...\" --snare \"....x...\" --hh \"x.x.x.x.\"\n  Acestea primesc o selecție de note (--ids n1,n2 sau --from 1:1 --to 5:1, restrânsă cu --pitch C4):\n  daw remove-notes / transpose --semitones 2 / velocity --value 90 / set-length --value 0.5 / shift --beats 1\n  daw quantize --track T [--grid 0.25] [--strength 1] [--ends]\n  daw clear-track --track T\n\nClipuri (blocuri de note pe o pistă)\n  daw add-clip --track T --at 5:1 [--bars 4 | --length 16] [--name Name]\n  daw move-clip --clip c3 [--at 9:1] [--track T]   daw resize-clip --clip c3 --bars 8\n  daw duplicate-clip --clip c3 [--at 9:1] [--count 2]   daw split-clip --clip c3 --at 7:1\n  daw loop-clip --clip c3 [--repeat 4 | --loop 4 | --off]   daw rename-clip --clip c3 --name Name\n  daw remove-clip --clip c3\n  daw copy-range --from 1:1 --to 9:1 --dest 17:1 [--track T]   daw clear-range --from 1:1 --to 5:1 [--track T]\n\nMarkere și acorduri\n  daw add-marker --name Chorus --at 17:1 / set-marker --marker Chorus [--name] [--at] / remove-marker --marker Chorus\n  daw chords \"C G Am F\" [--at 1:1] [--each 4]   pe rând: daw chord --chord F --at 3:1 [--length 2]\n  daw remove-chord --at 3:1\n  daw chords-to-track --track T [--style block|beat|arp|bass|bass8] [--octave 3] [--from] [--to] [--replace]\n\nRedare, export și aplicația\n  daw play [--from 5:1] / daw stop / daw status\n  daw export wav|midi <file>   daw export png <file> [--track T]   daw export arrange <file.png>\n  daw view arrange|roll|mixer [--track T] [--at 9:1]   daw cursor 9:1   daw select --track T\n  daw screenshot <file.png>   daw language <code>\n  daw op '<JSON>'                               trimite o operație ca JSON\n\nComune: --project <path> (opțional când aplicația îl are deschis), --lang <code>, --by <name> (implicit claude)"
+  "dir.audio": "Audio",
+  "dir.export": "Exporturi",
+
+  "menu.file": "_Fișier",
+  "menu.edit": "_Editare",
+  "menu.track": "_Pistă",
+  "menu.record": "Înre_gistrare",
+  "menu.view": "_Vizualizare",
+  "menu.settings": "_Setări",
+  "menu.help": "_Ajutor",
+  "menu.newProject": "Proiect nou…",
+  "menu.open": "Deschidere…",
+  "menu.recent": "Proiecte recente",
+  "menu.saveAs": "Salvare ca…",
+  "menu.openFolder": "Deschide folderul proiectului",
+  "menu.exportWav": "Export WAV…",
+  "menu.exportMidi": "Export MIDI…",
+  "menu.exit": "Ieșire",
+  "menu.soundEdit": "Ajustare sunet…",
+  "menu.renameTrack": "Redenumire…",
+  "menu.recordStart": "Pornește sau oprește înregistrarea",
+  "menu.showHistory": "Panou istoric",
+  "menu.manual": "Ghid de utilizare",
+  "menu.about": "Despre Tekuteku DAW",
+  "menu.aboutText": "Tekuteku DAW {0}\nO aplicație muzicală pentru a compune melodii împreună cu Claude",
+
+  "cli.help": "daw: editează o piesă fără a folosi fereastra\n\nO poziție este un număr de bătăi (pătrime = 1, începutul piesei = 0) sau \"măsură:bătaie\" (\"5:1\" = măsura 5, bătaia 1). Duratele sunt în bătăi.\nÎnălțimile sunt nume precum C4 (do central = 60) sau numere 0–127. Tobele acceptă și nume precum kick, snare și hh.\nDacă aplicația are deschis același proiect, modificările apar imediat pe ecran. Altfel, fișierul este editat direct.\n\nPiesă și fișier\n  daw new <名前|name> [--dir D] [--bpm 120]\n      creează un proiect (un dosar cu piesa, înregistrările și exporturile ei)\n  daw open <project> / daw projects            deschide un proiect în aplicație / listează proiectele recente\n  daw save-as <name> [--dir D]                  copiază întregul proiect sub un nume nou și deschide-l\n  daw state [--brief]                           afișează piesa (--brief omite notele)\n  daw json / daw history                        afișează JSON-ul / istoricul modificărilor\n  daw title <title> / daw key <key>             titlul piesei / tonalitatea (ex. C, Am)\n  daw tempo <BPM> [--at 9:1] / daw remove-tempo --at 9:1\n  daw time-sig 3/4 [--bar 1] / daw remove-time-sig --bar 9\n  daw undo / daw redo\n\nPiste\n  daw add-track --name Name [--instrument inst]  vezi instrumentele cu daw sounds\n  daw set-track --track T [--name] [--instrument] [--volume 0–1.5] [--pan -1–1] [--mute true|false] [--solo true|false]\n  daw move-track --track T --to 1 / daw remove-track --track T\n\nMixer\n  daw mixer                                     volumul, efectele și trimiterile pistelor, busurilor și masterului\n  daw effects                                   listează efectele și parametrii lor\n  daw add-effect (--track T | --bus B | --master) --type reverb [--mix 0.3] [--index 1]\n  daw set-effect f12 [--mix 0.5] [--time default] [--bypass | --on]\n  daw move-effect f12 --to 1 / daw remove-effect f12\n  daw send --track T --bus Reverb --level 0.3  cantitatea trimisă (0 o oprește)\n  daw add-bus [--name Name] [--type reverb] / daw set-bus --bus B [--volume] [--pan] [--mute true|false] / daw remove-bus --bus B\n  daw master --volume 0.9\n  daw automation (--track T | --bus B | --master) --param volume|pan|send:Reverb|f12.cutoff --points \"1:1=0.8, 9:1=0.2\" [--clear]\n      schimbă o valoare pe parcursul piesei (--clear o elimină)\n  daw automation-list                           listează automatizarea\n\nÎnregistrare:\n  daw add-track --audio --name Vocal\n  daw import-audio --file voice.wav [--track T] [--at 5:1] [--offset 0.5] [--replace]\n      plasează un fișier audio (fără --track, pe o pistă audio nouă)\n  daw trim-clip --clip c12 [--start 5:2] [--end 9:1]   taie sau extinde marginile unui clip\n  daw set-clip --clip c12 [--gain -3] [--fade-in 0.05] [--fade-out 0.5] [--name N]\n      câștigul, fade-urile și numele clipului\n  daw record [--track T] [--from 5:1] [--bars 4 | --seconds 10]\n      înregistrează (necesită aplicația; pistele audio: microfonul, pistele de instrument: clapele)\n  daw record-stop                               oprește înregistrarea\n  daw devices                                   listează microfoanele și claviaturile MIDI\n  daw rec-settings [--input 1] [--midi 1] [--count-in 1] [--latency 0] [--metronome on|off]\n      setări de înregistrare\n  daw metronome on|off                          metronom\n\nSunete\n  daw sounds                                    sunete integrate, parametri reglabili și SoundFonturi\n  daw sound --track T [--wave saw] [--attack 0.2] [--cutoff 1200] ... [--reset] [--show]   reglează un sunet de sintetizator integrat\n  daw sample --track T --file sound.wav [--root C4] [--keys C2 | C2-B2] [--oneshot] [--loop] [--add] [--drums]\n  daw soundfont --track T --file GM.sf2 [--preset 0] [--bank 0] [--name Piano] [--drums]\n  daw soundfont-list <file.sf2> [--find piano]   listează preseturile dintr-un SoundFont\n\nNote\n  daw add-notes --track T --melody \"C4/1 D4/0.5 -/1\" [--at 5:1]   înălțime/durată în ordine (- este pauză)\n  daw add-notes --track T --notes \"C4:0:1,E4:1:1\"                 înălțime:start:durată[:velocity]\n  daw add-chord --track T --chord Am7 [--at 0] [--length 4] [--octave 3]\n  daw update-note --id n5 [--pitch] [--start] [--length] [--velocity]\n  daw drums --track T [--at 1:1] [--step 0.25] [--repeat 4] [--keep] --kick \"x...x...\" --snare \"....x...\" --hh \"x.x.x.x.\"\n  Acestea primesc o selecție de note (--ids n1,n2 sau --from 1:1 --to 5:1, restrânsă cu --pitch C4):\n  daw remove-notes / transpose --semitones 2 / velocity --value 90 / set-length --value 0.5 / shift --beats 1\n  daw quantize --track T [--grid 0.25] [--strength 1] [--ends]\n  daw clear-track --track T\n\nClipuri (blocuri de note pe o pistă)\n  daw add-clip --track T --at 5:1 [--bars 4 | --length 16] [--name Name]\n  daw move-clip --clip c3 [--at 9:1] [--track T]   daw resize-clip --clip c3 --bars 8\n  daw duplicate-clip --clip c3 [--at 9:1] [--count 2]   daw split-clip --clip c3 --at 7:1\n  daw loop-clip --clip c3 [--repeat 4 | --loop 4 | --off]   daw rename-clip --clip c3 --name Name\n  daw remove-clip --clip c3\n  daw copy-range --from 1:1 --to 9:1 --dest 17:1 [--track T]   daw clear-range --from 1:1 --to 5:1 [--track T]\n\nMarkere și acorduri\n  daw add-marker --name Chorus --at 17:1 / set-marker --marker Chorus [--name] [--at] / remove-marker --marker Chorus\n  daw chords \"C G Am F\" [--at 1:1] [--each 4]   pe rând: daw chord --chord F --at 3:1 [--length 2]\n  daw remove-chord --at 3:1\n  daw chords-to-track --track T [--style block|beat|arp|bass|bass8] [--octave 3] [--from] [--to] [--replace]\n\nRedare, export și aplicația\n  daw play [--from 5:1] / daw stop / daw status\n  daw export wav|midi <file>   daw export png <file> [--track T]   daw export arrange <file.png>\n  daw view arrange|roll|mixer [--track T] [--at 9:1]   daw cursor 9:1   daw select --track T\n  daw screenshot <file.png>   daw language <code>\n  daw op '<JSON>'                               trimite o operație ca JSON\n\nComune: --project <path> (opțional când aplicația îl are deschis), --lang <code>, --by <name> (implicit claude)"
 }

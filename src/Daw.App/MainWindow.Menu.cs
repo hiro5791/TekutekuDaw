@@ -1,0 +1,227 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Microsoft.Win32;
+using Tekuteku.Daw;
+
+namespace Tekuteku.Daw.App;
+
+/// <summary>メニューと、プロジェクトを作る・開く・別名で保存する。</summary>
+public partial class MainWindow
+{
+    // ---- メニュー ----
+
+    void BuildMenu()
+    {
+        MainMenu.Items.Clear();
+        MenuItem Top(string key)
+        {
+            var m = new MenuItem { Header = Loc.T(key) };
+            MainMenu.Items.Add(m);
+            return m;
+        }
+        MenuItem Add(ItemsControl parent, string key, Action act, string? gesture = null, bool? check = null, bool enabled = true)
+        {
+            var m = new MenuItem { Header = Loc.T(key), InputGestureText = gesture ?? "", IsEnabled = enabled };
+            if (check is bool c) { m.IsCheckable = true; m.IsChecked = c; }
+            m.Click += (_, _) => Run(act);
+            parent.Items.Add(m);
+            return m;
+        }
+        void Sep(ItemsControl parent) => parent.Items.Add(new Separator());
+
+        var file = Top("menu.file");
+        Add(file, "menu.newProject", NewProject, "Ctrl+N");
+        Add(file, "menu.open", OpenDialog, "Ctrl+O");
+        var recent = new MenuItem { Header = Loc.T("menu.recent") };
+        var list = Settings.Load().RecentExisting().Where(p => !p.Equals(Session.FilePath, StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var p in list)
+        {
+            var m = new MenuItem { Header = Path.GetFileName(p).Split('.')[0], ToolTip = p };
+            m.Click += (_, _) => OpenProject(p);
+            recent.Items.Add(m);
+        }
+        recent.IsEnabled = list.Count > 0;
+        file.Items.Add(recent);
+        Add(file, "menu.saveAs", SaveAsDialog, "Ctrl+Shift+S");
+        Add(file, "menu.openFolder", () => Process.Start("explorer.exe", $"\"{Session.BaseDir}\""));
+        Sep(file);
+        Add(file, "ui.importAudio", ImportAudio);
+        Add(file, "menu.exportWav", () => ExportWav_Click(this, new RoutedEventArgs()), "Ctrl+E");
+        Add(file, "menu.exportMidi", () => ExportMidi_Click(this, new RoutedEventArgs()));
+        Sep(file);
+        Add(file, "menu.exit", Close, "Alt+F4");
+
+        var edit = Top("menu.edit");
+        Add(edit, "ui.undo", () => Session.Undo(), "Ctrl+Z", enabled: Session.CanUndo);
+        Add(edit, "ui.redo", () => Session.Redo(), "Ctrl+Y", enabled: Session.CanRedo);
+        Sep(edit);
+        Add(edit, "ui.quantize", () => Quantize_Click(this, new RoutedEventArgs()));
+        Add(edit, "ui.chordsToTrack", () => ChordsToTrack_Click(this, new RoutedEventArgs()));
+
+        var track = Top("menu.track");
+        Add(track, "ui.addInstrumentTrack", () => AddTrackOp(new JsonObject { ["op"] = "addTrack" }), "Ctrl+T");
+        Add(track, "ui.addAudioTrack", () => AddTrackOp(new JsonObject { ["op"] = "addTrack", ["instrument"] = "audio", ["name"] = Loc.T("track.audio", Session.Project.Tracks.Count(t => t.IsAudio) + 1) }));
+        Sep(track);
+        var sel = SelectedTrack;
+        Add(track, "menu.soundEdit", () => SoundBtn_Click(this, new RoutedEventArgs()), enabled: sel != null && !sel.IsAudio && sel.Instrument != "drums");
+        Add(track, "ui.automation", () => { if (SelectedTrack is { } t) EditAutomation(t.Id); }, enabled: sel != null);
+        Add(track, "menu.renameTrack", () => { if (SelectedTrack is { } t) RenameTrack(t); }, enabled: sel != null);
+        Add(track, "ui.deleteTrack", () => { if (SelectedTrack is { } t) DeleteTrack(t); }, enabled: sel != null);
+
+        var rec = Top("menu.record");
+        Add(rec, "menu.recordStart", () => Rec_Click(this, new RoutedEventArgs()), "R");
+        Add(rec, "ui.metronomeTip", () => SetMetronome(!_settings.Metronome), check: _settings.Metronome);
+        Add(rec, "ui.keysTip", () => { KeysBtn.IsChecked = KeysBtn.IsChecked != true; Keys_Click(this, new RoutedEventArgs()); }, check: KeysBtn.IsChecked == true);
+        Sep(rec);
+        Add(rec, "ui.recSettings", () => RecSettings_Click(this, new RoutedEventArgs()));
+
+        var view = Top("menu.view");
+        Add(view, "ui.viewArrange", () => SetView("arrange"), "Ctrl+1", check: _view == "arrange");
+        Add(view, "ui.viewRoll", () => SetView("roll"), "Ctrl+2", check: _view == "roll");
+        Add(view, "ui.viewMixer", () => SetView("mixer"), "Ctrl+3", check: _view == "mixer");
+        Sep(view);
+        Add(view, "ui.zoomIn", () => Zoom(1.25), "Ctrl++");
+        Add(view, "ui.zoomOut", () => Zoom(1 / 1.25), "Ctrl+-");
+        Sep(view);
+        Add(view, "menu.showHistory", ToggleHistory, check: _settings.ShowHistory);
+
+        var set = Top("menu.settings");
+        var lang = new MenuItem { Header = Loc.T("ui.language") };
+        foreach (var l in Loc.Languages)
+        {
+            var m = new MenuItem { Header = l.Name, IsCheckable = true, IsChecked = l.Code == Loc.Lang };
+            m.Click += (_, _) => SetLanguage(l.Code);
+            lang.Items.Add(m);
+        }
+        set.Items.Add(lang);
+        Add(set, "ui.recSettings", () => RecSettings_Click(this, new RoutedEventArgs()));
+
+        var help = Top("menu.help");
+        string? manual = FindManual();
+        Add(help, "menu.manual", () => Process.Start(new ProcessStartInfo(manual!) { UseShellExecute = true }), "F1", enabled: manual != null);
+        Add(help, "menu.about", () => MessageBox.Show(this, Loc.T("menu.aboutText", typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? ""), Loc.T("app.name")));
+    }
+
+    /// <summary>いまの状態（選んでいるトラック、元に戻せるか）に合わせて作り直す。開いている途中は触らない。</summary>
+    void RefreshMenu()
+    {
+        if (MainMenu.Items.OfType<MenuItem>().Any(m => m.IsSubmenuOpen)) return;
+        BuildMenu();
+    }
+
+    void Run(Action act)
+    {
+        try { act(); }
+        catch (DawException e) { StatusText.Text = e.Message; }
+        catch (IOException e) { StatusText.Text = e.Message; }
+    }
+
+    void AddTrackOp(JsonObject op)
+    {
+        if (!Apply(op)) return;
+        _trackId = Session.Project.Tracks.LastOrDefault()?.Id;
+        RefreshAll();
+    }
+
+    void RenameTrack(Track t)
+    {
+        string? name = Ask("ui.trackTitle", "ui.trackPrompt", t.Name);
+        if (!string.IsNullOrEmpty(name) && name != t.Name) Apply(new JsonObject { ["op"] = "setTrack", ["track"] = t.Id, ["name"] = name });
+    }
+
+    void DeleteTrack(Track t)
+    {
+        if (MessageBox.Show(this, Loc.T("ui.deleteTrackConfirm", t.Name), Loc.T("app.name"), MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+            Apply(new JsonObject { ["op"] = "removeTrack", ["track"] = t.Id });
+    }
+
+    void ToggleHistory()
+    {
+        _settings.ShowHistory = !_settings.ShowHistory;
+        _settings.Save();
+        SidePanel.Visibility = _settings.ShowHistory ? Visibility.Visible : Visibility.Collapsed;
+        BuildMenu();
+    }
+
+    /// <summary>マニュアル：アプリの隣の docs\manual\言語\README.md（無ければ英語）。開発中はリポジトリの中を探す。</summary>
+    static string? FindManual()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            foreach (string lang in new[] { Loc.Lang, "en" })
+            {
+                string f = Path.Combine(d.FullName, "docs", "manual", lang, "README.md");
+                if (File.Exists(f)) return f;
+            }
+        return null;
+    }
+
+    /// <summary>メニューのショートカット。処理したら true。</summary>
+    bool MenuShortcut(KeyEventArgs e)
+    {
+        var mod = Keyboard.Modifiers;
+        if (mod == ModifierKeys.Control)
+            switch (e.Key)
+            {
+                case Key.N: Run(NewProject); return true;
+                case Key.O: Run(OpenDialog); return true;
+                case Key.S: StatusText.Text = Loc.T("msg.autoSaved"); return true;
+                case Key.E: ExportWav_Click(this, e); return true;
+                case Key.T: Run(() => AddTrackOp(new JsonObject { ["op"] = "addTrack" })); return true;
+                case Key.D1: SetView("arrange"); return true;
+                case Key.D2: SetView("roll"); return true;
+                case Key.D3: SetView("mixer"); return true;
+                case Key.OemPlus or Key.Add: Zoom(1.25); return true;
+                case Key.OemMinus or Key.Subtract: Zoom(1 / 1.25); return true;
+            }
+        if (mod == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S) { Run(SaveAsDialog); return true; }
+        if (mod == ModifierKeys.None && e.Key == Key.F1 && FindManual() is { } f) { Process.Start(new ProcessStartInfo(f) { UseShellExecute = true }); return true; }
+        return false;
+    }
+
+    // ---- プロジェクト ----
+
+    void NewProject()
+    {
+        if (ProjectDialog.Show(this, ProjectDialog.Mode.New, Loc.T("app.newSongName")) is not { } r) return;
+        var s = Session.CreateProject(r.Dir, r.Name, r.Bpm);
+        OpenProject(s.FilePath);
+    }
+
+    void OpenDialog()
+    {
+        var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileProject") + "|*.tkd.json", InitialDirectory = Directory.Exists(Session.DefaultDir) ? Session.DefaultDir : "" };
+        if (dlg.ShowDialog(this) == true) OpenProject(dlg.FileName);
+    }
+
+    void SaveAsDialog()
+    {
+        if (ProjectDialog.Show(this, ProjectDialog.Mode.SaveAs, Session.Name + " " + Loc.T("app.copySuffix")) is not { } r) return;
+        OpenProject(Session.SaveAs(r.Dir, r.Name));
+    }
+
+    /// <summary>別のプロジェクトを開く（この窓を閉じて、新しい窓で開く）。</summary>
+    public void OpenProject(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (path.Equals(Session.FilePath, StringComparison.OrdinalIgnoreCase)) return;
+        try { ProjectIO.Load(path); }   // 開けるか先に確かめる
+        catch (Exception e) when (e is IOException or JsonException or DawException or UnauthorizedAccessException)
+        {
+            StatusText.Text = Loc.T("err.openFailed", path, e.Message);
+            return;
+        }
+        if (IsRecording) StopRecording();
+        _player.Stop();
+        _api.Stop();
+        _midi.Close();
+        var w = new MainWindow(path);
+        Application.Current.MainWindow = w;
+        w.Show();
+        Close();
+    }
+}

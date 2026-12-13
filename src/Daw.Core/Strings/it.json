@@ -1,6 +1,8 @@
 {
   "app.name": "Tekuteku DAW",
   "app.firstSong": "Il mio primo brano",
+  "app.copySuffix": "copia",
+  "app.newSongName": "Nuovo brano",
 
   "who.user": "Tu",
   "who.claude": "Claude",
@@ -160,6 +162,17 @@
   "ui.clipFadeTitle": "Fade",
   "ui.clipFadePrompt": "Fade-in e fade-out in secondi (es. 0.05 0.5)",
   "ui.audioMissing": "File audio mancante",
+  "ui.changeFolder": "Cambia posizione…",
+  "ui.create": "Crea",
+  "ui.save": "Salva",
+  "ui.fileProject": "Progetto Tekuteku DAW",
+  "ui.noRecent": "Ancora niente. Inizia con \"Nuovo progetto\" a sinistra.",
+  "ui.positionTip": "Posizione attuale (battuta:movimento)",
+  "ui.projectFolder": "Posizione",
+  "ui.projectName": "Nome",
+  "ui.projectWhere": "Il progetto verrà creato in: {0} (anche le registrazioni e le esportazioni vanno in questa cartella)",
+  "ui.startNewSub": "Inizia da un brano vuoto",
+  "ui.startOpenSub": "Apri un brano su questo PC",
 
   "len.whole": "Semibreve",
   "len.half": "Minima",
@@ -181,6 +194,8 @@
   "msg.metronomeOff": "Metronomo disattivato",
   "msg.keysOn": "Suona con la tastiera del PC: A S D F G H J K sono i tasti bianchi, W E T Y U i tasti neri (A è {0}). Z e X cambiano ottava",
   "msg.keysOctave": "Il tasto A ora è {0}",
+  "msg.autoSaved": "Ogni modifica viene salvata automaticamente",
+  "msg.opening": "Apertura di «{0}»",
 
   "op.addTrack": "Aggiunta la traccia \"{0}\"",
   "op.removeTrack": "Rimossa la traccia \"{0}\"",
@@ -337,6 +352,9 @@
   "err.noDevice": "Dispositivo non trovato: {0} (disponibili: {1})",
   "err.latency": "Inserisci la compensazione della latenza in millisecondi, da -500 a 1000",
   "err.fadeFormat": "Inserisci due valori in secondi, \"in out\" (es. 0.05 0.5)",
+  "err.openFailed": "Impossibile aprire {0} ({1})",
+  "err.projectName": "Il nome del progetto contiene caratteri non consentiti: {0}",
+  "err.saveInside": "Impossibile salvare nella cartella del progetto stesso",
 
   "cli.error": "Errore: {0}",
   "cli.viaApp": "(tramite l'app)",
@@ -488,5 +506,31 @@
   "fxc.highpass": "Passa-alto (taglia i bassi)",
   "fxc.bandpass": "Passa-banda (mantiene una banda)",
 
-  "cli.help": "daw: modifica un brano senza usare la finestra\n\nUna posizione è un numero di battiti (semiminima = 1, inizio del brano = 0) oppure \"battuta:battito\" (\"5:1\" = battuta 5, battito 1). Le durate sono in battiti.\nLe altezze sono nomi come C4 (Do centrale = 60) o numeri 0–127. Per la batteria si possono usare anche nomi come kick, snare e hh.\nSe l'app ha aperto lo stesso progetto, le modifiche compaiono subito sullo schermo. Altrimenti il file viene modificato direttamente.\n\nBrano e file\n  daw new <path> [--title Title] [--bpm 120]    crea un nuovo progetto\n  daw state [--brief]                           mostra il brano (--brief omette le note)\n  daw json / daw history                        mostra il JSON / la cronologia delle modifiche\n  daw title <title> / daw key <key>             titolo del brano / tonalità (es. C, Am)\n  daw tempo <BPM> [--at 9:1] / daw remove-tempo --at 9:1\n  daw time-sig 3/4 [--bar 1] / daw remove-time-sig --bar 9\n  daw undo / daw redo\n\nTracce\n  daw add-track --name Name [--instrument inst]  elenca gli strumenti con daw sounds\n  daw set-track --track T [--name] [--instrument] [--volume 0–1.5] [--pan -1–1] [--mute true|false] [--solo true|false]\n  daw move-track --track T --to 1 / daw remove-track --track T\n\nMixer\n  daw mixer                                     volume, effetti e mandate di tracce, bus e master\n  daw effects                                   elenca gli effetti e i loro parametri\n  daw add-effect (--track T | --bus B | --master) --type reverb [--mix 0.3] [--index 1]\n  daw set-effect f12 [--mix 0.5] [--time default] [--bypass | --on]\n  daw move-effect f12 --to 1 / daw remove-effect f12\n  daw send --track T --bus Reverb --level 0.3  quantità di mandata (0 la ferma)\n  daw add-bus [--name Name] [--type reverb] / daw set-bus --bus B [--volume] [--pan] [--mute true|false] / daw remove-bus --bus B\n  daw master --volume 0.9\n  daw automation (--track T | --bus B | --master) --param volume|pan|send:Reverb|f12.cutoff --points \"1:1=0.8, 9:1=0.2\" [--clear]\n      cambia un valore durante il brano (--clear la rimuove)\n  daw automation-list                           elenca l’automazione\n\nRegistrazione:\n  daw add-track --audio --name Vocal\n  daw import-audio --file voice.wav [--track T] [--at 5:1] [--offset 0.5] [--replace]\n      inserisce un file audio (senza --track, su una nuova traccia audio)\n  daw trim-clip --clip c12 [--start 5:2] [--end 9:1]   accorcia o estende i bordi di una clip\n  daw set-clip --clip c12 [--gain -3] [--fade-in 0.05] [--fade-out 0.5] [--name N]\n      guadagno, fade e nome della clip\n  daw record [--track T] [--from 5:1] [--bars 4 | --seconds 10]\n      registra (richiede l'app; tracce audio: microfono, tracce strumento: tasti)\n  daw record-stop                               ferma la registrazione\n  daw devices                                   elenca microfoni e tastiere MIDI\n  daw rec-settings [--input 1] [--midi 1] [--count-in 1] [--latency 0] [--metronome on|off]\n      impostazioni di registrazione\n  daw metronome on|off                          metronomo\n\nSuoni\n  daw sounds                                    suoni integrati, parametri regolabili e SoundFont\n  daw sound --track T [--wave saw] [--attack 0.2] [--cutoff 1200] ... [--reset] [--show]   regola un suono del synth integrato\n  daw sample --track T --file sound.wav [--root C4] [--keys C2 | C2-B2] [--oneshot] [--loop] [--add] [--drums]\n  daw soundfont --track T --file GM.sf2 [--preset 0] [--bank 0] [--name Piano] [--drums]\n  daw soundfont-list <file.sf2> [--find piano]   elenca i preset di un SoundFont\n\nNote\n  daw add-notes --track T --melody \"C4/1 D4/0.5 -/1\" [--at 5:1]   altezza/durata in ordine (- è una pausa)\n  daw add-notes --track T --notes \"C4:0:1,E4:1:1\"                 altezza:inizio:durata[:velocity]\n  daw add-chord --track T --chord Am7 [--at 0] [--length 4] [--octave 3]\n  daw update-note --id n5 [--pitch] [--start] [--length] [--velocity]\n  daw drums --track T [--at 1:1] [--step 0.25] [--repeat 4] [--keep] --kick \"x...x...\" --snare \"....x...\" --hh \"x.x.x.x.\"\n  Questi accettano una selezione di note (--ids n1,n2 o --from 1:1 --to 5:1, filtrata con --pitch C4):\n  daw remove-notes / transpose --semitones 2 / velocity --value 90 / set-length --value 0.5 / shift --beats 1\n  daw quantize --track T [--grid 0.25] [--strength 1] [--ends]\n  daw clear-track --track T\n\nClip (blocchi di note su una traccia)\n  daw add-clip --track T --at 5:1 [--bars 4 | --length 16] [--name Name]\n  daw move-clip --clip c3 [--at 9:1] [--track T]   daw resize-clip --clip c3 --bars 8\n  daw duplicate-clip --clip c3 [--at 9:1] [--count 2]   daw split-clip --clip c3 --at 7:1\n  daw loop-clip --clip c3 [--repeat 4 | --loop 4 | --off]   daw rename-clip --clip c3 --name Name\n  daw remove-clip --clip c3\n  daw copy-range --from 1:1 --to 9:1 --dest 17:1 [--track T]   daw clear-range --from 1:1 --to 5:1 [--track T]\n\nMarker e accordi\n  daw add-marker --name Chorus --at 17:1 / set-marker --marker Chorus [--name] [--at] / remove-marker --marker Chorus\n  daw chords \"C G Am F\" [--at 1:1] [--each 4]   uno alla volta: daw chord --chord F --at 3:1 [--length 2]\n  daw remove-chord --at 3:1\n  daw chords-to-track --track T [--style block|beat|arp|bass|bass8] [--octave 3] [--from] [--to] [--replace]\n\nRiproduzione, esportazione e app\n  daw play [--from 5:1] / daw stop / daw status\n  daw export wav|midi <file>   daw export png <file> [--track T]   daw export arrange <file.png>\n  daw view arrange|roll|mixer [--track T] [--at 9:1]   daw cursor 9:1   daw select --track T\n  daw screenshot <file.png>   daw language <code>\n  daw op '<JSON>'                               invia un'operazione come JSON\n\nComuni: --project <path> (facoltativo se l'app lo ha aperto), --lang <code>, --by <name> (predefinito claude)"
+  "dir.audio": "Audio",
+  "dir.export": "Esportazioni",
+
+  "menu.file": "_File",
+  "menu.edit": "_Modifica",
+  "menu.track": "_Traccia",
+  "menu.record": "_Registrazione",
+  "menu.view": "_Visualizza",
+  "menu.settings": "_Impostazioni",
+  "menu.help": "_Guida",
+  "menu.newProject": "Nuovo progetto…",
+  "menu.open": "Apri…",
+  "menu.recent": "Progetti recenti",
+  "menu.saveAs": "Salva con nome…",
+  "menu.openFolder": "Apri la cartella del progetto",
+  "menu.exportWav": "Esporta WAV…",
+  "menu.exportMidi": "Esporta MIDI…",
+  "menu.exit": "Esci",
+  "menu.soundEdit": "Regola il suono…",
+  "menu.renameTrack": "Rinomina…",
+  "menu.recordStart": "Avvia o interrompi la registrazione",
+  "menu.showHistory": "Pannello cronologia",
+  "menu.manual": "Guida utente",
+  "menu.about": "Informazioni su Tekuteku DAW",
+  "menu.aboutText": "Tekuteku DAW {0}\nUn'app musicale per scrivere canzoni insieme a Claude",
+
+  "cli.help": "daw: modifica un brano senza usare la finestra\n\nUna posizione è un numero di battiti (semiminima = 1, inizio del brano = 0) oppure \"battuta:battito\" (\"5:1\" = battuta 5, battito 1). Le durate sono in battiti.\nLe altezze sono nomi come C4 (Do centrale = 60) o numeri 0–127. Per la batteria si possono usare anche nomi come kick, snare e hh.\nSe l'app ha aperto lo stesso progetto, le modifiche compaiono subito sullo schermo. Altrimenti il file viene modificato direttamente.\n\nBrano e file\n  daw new <名前|name> [--dir D] [--bpm 120]\n      crea un progetto (una cartella con il brano, le sue registrazioni e le esportazioni)\n  daw open <project> / daw projects            apri un progetto nell’app / elenca i progetti recenti\n  daw save-as <name> [--dir D]                  copia l’intero progetto con un nuovo nome e aprilo\n  daw state [--brief]                           mostra il brano (--brief omette le note)\n  daw json / daw history                        mostra il JSON / la cronologia delle modifiche\n  daw title <title> / daw key <key>             titolo del brano / tonalità (es. C, Am)\n  daw tempo <BPM> [--at 9:1] / daw remove-tempo --at 9:1\n  daw time-sig 3/4 [--bar 1] / daw remove-time-sig --bar 9\n  daw undo / daw redo\n\nTracce\n  daw add-track --name Name [--instrument inst]  elenca gli strumenti con daw sounds\n  daw set-track --track T [--name] [--instrument] [--volume 0–1.5] [--pan -1–1] [--mute true|false] [--solo true|false]\n  daw move-track --track T --to 1 / daw remove-track --track T\n\nMixer\n  daw mixer                                     volume, effetti e mandate di tracce, bus e master\n  daw effects                                   elenca gli effetti e i loro parametri\n  daw add-effect (--track T | --bus B | --master) --type reverb [--mix 0.3] [--index 1]\n  daw set-effect f12 [--mix 0.5] [--time default] [--bypass | --on]\n  daw move-effect f12 --to 1 / daw remove-effect f12\n  daw send --track T --bus Reverb --level 0.3  quantità di mandata (0 la ferma)\n  daw add-bus [--name Name] [--type reverb] / daw set-bus --bus B [--volume] [--pan] [--mute true|false] / daw remove-bus --bus B\n  daw master --volume 0.9\n  daw automation (--track T | --bus B | --master) --param volume|pan|send:Reverb|f12.cutoff --points \"1:1=0.8, 9:1=0.2\" [--clear]\n      cambia un valore durante il brano (--clear la rimuove)\n  daw automation-list                           elenca l’automazione\n\nRegistrazione:\n  daw add-track --audio --name Vocal\n  daw import-audio --file voice.wav [--track T] [--at 5:1] [--offset 0.5] [--replace]\n      inserisce un file audio (senza --track, su una nuova traccia audio)\n  daw trim-clip --clip c12 [--start 5:2] [--end 9:1]   accorcia o estende i bordi di una clip\n  daw set-clip --clip c12 [--gain -3] [--fade-in 0.05] [--fade-out 0.5] [--name N]\n      guadagno, fade e nome della clip\n  daw record [--track T] [--from 5:1] [--bars 4 | --seconds 10]\n      registra (richiede l'app; tracce audio: microfono, tracce strumento: tasti)\n  daw record-stop                               ferma la registrazione\n  daw devices                                   elenca microfoni e tastiere MIDI\n  daw rec-settings [--input 1] [--midi 1] [--count-in 1] [--latency 0] [--metronome on|off]\n      impostazioni di registrazione\n  daw metronome on|off                          metronomo\n\nSuoni\n  daw sounds                                    suoni integrati, parametri regolabili e SoundFont\n  daw sound --track T [--wave saw] [--attack 0.2] [--cutoff 1200] ... [--reset] [--show]   regola un suono del synth integrato\n  daw sample --track T --file sound.wav [--root C4] [--keys C2 | C2-B2] [--oneshot] [--loop] [--add] [--drums]\n  daw soundfont --track T --file GM.sf2 [--preset 0] [--bank 0] [--name Piano] [--drums]\n  daw soundfont-list <file.sf2> [--find piano]   elenca i preset di un SoundFont\n\nNote\n  daw add-notes --track T --melody \"C4/1 D4/0.5 -/1\" [--at 5:1]   altezza/durata in ordine (- è una pausa)\n  daw add-notes --track T --notes \"C4:0:1,E4:1:1\"                 altezza:inizio:durata[:velocity]\n  daw add-chord --track T --chord Am7 [--at 0] [--length 4] [--octave 3]\n  daw update-note --id n5 [--pitch] [--start] [--length] [--velocity]\n  daw drums --track T [--at 1:1] [--step 0.25] [--repeat 4] [--keep] --kick \"x...x...\" --snare \"....x...\" --hh \"x.x.x.x.\"\n  Questi accettano una selezione di note (--ids n1,n2 o --from 1:1 --to 5:1, filtrata con --pitch C4):\n  daw remove-notes / transpose --semitones 2 / velocity --value 90 / set-length --value 0.5 / shift --beats 1\n  daw quantize --track T [--grid 0.25] [--strength 1] [--ends]\n  daw clear-track --track T\n\nClip (blocchi di note su una traccia)\n  daw add-clip --track T --at 5:1 [--bars 4 | --length 16] [--name Name]\n  daw move-clip --clip c3 [--at 9:1] [--track T]   daw resize-clip --clip c3 --bars 8\n  daw duplicate-clip --clip c3 [--at 9:1] [--count 2]   daw split-clip --clip c3 --at 7:1\n  daw loop-clip --clip c3 [--repeat 4 | --loop 4 | --off]   daw rename-clip --clip c3 --name Name\n  daw remove-clip --clip c3\n  daw copy-range --from 1:1 --to 9:1 --dest 17:1 [--track T]   daw clear-range --from 1:1 --to 5:1 [--track T]\n\nMarker e accordi\n  daw add-marker --name Chorus --at 17:1 / set-marker --marker Chorus [--name] [--at] / remove-marker --marker Chorus\n  daw chords \"C G Am F\" [--at 1:1] [--each 4]   uno alla volta: daw chord --chord F --at 3:1 [--length 2]\n  daw remove-chord --at 3:1\n  daw chords-to-track --track T [--style block|beat|arp|bass|bass8] [--octave 3] [--from] [--to] [--replace]\n\nRiproduzione, esportazione e app\n  daw play [--from 5:1] / daw stop / daw status\n  daw export wav|midi <file>   daw export png <file> [--track T]   daw export arrange <file.png>\n  daw view arrange|roll|mixer [--track T] [--at 9:1]   daw cursor 9:1   daw select --track T\n  daw screenshot <file.png>   daw language <code>\n  daw op '<JSON>'                               invia un'operazione come JSON\n\nComuni: --project <path> (facoltativo se l'app lo ha aperto), --lang <code>, --by <name> (predefinito claude)"
 }

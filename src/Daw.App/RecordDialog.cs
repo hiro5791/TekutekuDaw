@@ -54,7 +54,7 @@ public static class RecordDialog
             if (!int.TryParse(lat.Text.Trim(), out int ms) || ms < -500 || ms > 1000) { err.Text = Loc.T("err.latency"); return; }
             result = new Settings
             {
-                Language = cur.Language,
+                Language = cur.Language, ShowHistory = cur.ShowHistory,
                 AudioInput = mics.Count > 0 ? mics[mic.SelectedIndex] : cur.AudioInput,
                 MidiInput = midis.Count > 0 ? midis[midi.SelectedIndex] : cur.MidiInput,
                 CountIn = count.SelectedIndex, Metronome = metro.IsChecked == true, LatencyMs = ms,

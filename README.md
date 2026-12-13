@@ -9,10 +9,10 @@ dotnet build
 ```
 
 ```powershell
-src\Daw.App\bin\Debug\net10.0-windows\TekutekuDaw.exe songs\最初の曲.tkd.json
+src\Daw.App\bin\Debug\net10.0-windows\TekutekuDaw.exe
 ```
 
-プロジェクトを指定しないと「ドキュメント\Tekuteku DAW」に最初の曲を作って開きます。
+最初の画面で、新しいプロジェクトを作るか、曲を開きます。曲のファイル（`*.tkd.json`）を引数に渡すと、その曲をすぐ開きます。
 
 ## 使い方
 
@@ -45,7 +45,7 @@ daw play
 daw export wav 曲.wav
 ```
 
-曲のデータは `*.tkd.json`（人が読める JSON）、取り消し用の履歴は隣の `*.tkd.json.history` に保存されます。
+1曲は1つのフォルダ（プロジェクト）にまとまります。ふだんは「ドキュメント\Tekuteku DAW\曲名」で、中に曲のデータ `曲名.tkd.json`（人が読める JSON）、取り消し用の履歴 `曲名.tkd.json.history`、録音した音の「録音」、書き出したファイルの「書き出し」が入ります。
 
 ## テスト
 

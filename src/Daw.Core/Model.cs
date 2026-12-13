@@ -167,6 +167,12 @@ public class Project
     public string Key { get; set; } = "C";
     /// <summary>曲のファイルのあるフォルダ（サンプルや SoundFont の相対パスの基準）。保存しない</summary>
     [JsonIgnore] public string? BaseDir { get; set; }
+    /// <summary>録音・読み込んだ音声を入れるフォルダ（プロジェクトのフォルダからの相対）。null は古い形（曲名.files）</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AudioDir { get; set; }
+    /// <summary>書き出したファイルを入れるフォルダ（プロジェクトのフォルダからの相対）</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExportDir { get; set; }
     public int NextId { get; set; } = 1;
     public List<Track> Tracks { get; set; } = [];
     public List<Marker> Markers { get; set; } = [];
