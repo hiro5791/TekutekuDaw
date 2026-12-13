@@ -6,6 +6,11 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  # ランナーの表示は日本語を出せないので、Python の入出力を UTF-8 にする
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
 jobs:
   test:
     runs-on: windows-latest
