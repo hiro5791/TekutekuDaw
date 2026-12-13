@@ -16,12 +16,13 @@ namespace Tekuteku.Daw.Cli;
 static class Program
 {
     const string ApiBase = "http://localhost:8765";
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
 
-    static List<string> _pos = [];
-    static Dictionary<string, string> _opt = [];
+    static readonly List<string> _pos = [];
+    static readonly Dictionary<string, string> _opt = [];
     static string? _appProject;      // アプリが開いているプロジェクト（開いていなければ null）
     static string? _project;         // 対象のプロジェクト
+    static Project? _loaded;
     static bool ViaApp => _appProject != null && SamePath(_appProject, _project);
 
     [STAThread]
@@ -36,12 +37,7 @@ static class Program
             Run();
             return 0;
         }
-        catch (DawException e)
-        {
-            Console.Error.WriteLine(Loc.T("cli.error", e.Message));
-            return 1;
-        }
-        catch (Exception e) when (e is IOException or JsonException or HttpRequestException or UnauthorizedAccessException)
+        catch (Exception e) when (e is DawException or IOException or JsonException or HttpRequestException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine(Loc.T("cli.error", e.Message));
             return 1;
@@ -63,12 +59,37 @@ static class Program
     }
 
     static string? Opt(string k) => _opt.GetValueOrDefault(k);
+    static bool Has(string k) => _opt.ContainsKey(k);
     static string Need(string k) => Opt(k) ?? throw new DawException(Loc.T("cli.missingArg", "--" + k));
     static string Arg(int i, string name) => _pos.Count > i ? _pos[i] : throw new DawException(Loc.T("cli.missingArg", name));
     static double D(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
         ? d : throw new DawException(Loc.T("err.number", s));
     static double OptD(string k, double def) => Opt(k) is { } s ? D(s) : def;
     static string By => Opt("by") ?? "claude";
+
+    /// <summary>位置（拍の数か「小節:拍」）を、そのまま操作に渡せる形にする。</summary>
+    static JsonNode PosNode(string s) =>
+        double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? JsonValue.Create(d) : JsonValue.Create(s);
+
+    static JsonNode? OptPos(string k) => Opt(k) is { } s ? PosNode(s) : null;
+    static JsonNode NeedPos(string k) => PosNode(Need(k));
+
+    /// <summary>位置を拍の数にする（「小節:拍」はプロジェクトの拍子で計算する）。</summary>
+    static double PosNum(string s) => s.Contains(':') ? GetProject().ParsePos(s) : D(s);
+
+    /// <summary>--length（拍）か --bars（小節の数）から長さを決める。</summary>
+    static double? LengthOpt(double start)
+    {
+        if (Opt("length") is { } l) return D(l);
+        if (Opt("bars") is { } b)
+        {
+            var p = GetProject();
+            int bars = (int)D(b);
+            var first = p.BarAt(start);
+            return p.BarStart(first.Bar + bars) - first.Start;
+        }
+        return null;
+    }
 
     static bool SamePath(string? a, string? b) =>
         a != null && b != null && string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
@@ -96,84 +117,222 @@ static class Program
             case "json": Console.WriteLine(ProjectIO.ToJson(GetProject())); break;
             case "history": PrintHistory(); break;
 
+            // トラック
             case "add-track":
-                Op(new JsonObject { ["op"] = "addTrack", ["name"] = Opt("name"), ["instrument"] = Opt("instrument") });
+                Op(new() { ["op"] = "addTrack", ["name"] = Opt("name"), ["instrument"] = Opt("instrument") });
                 break;
             case "remove-track":
-                Op(new JsonObject { ["op"] = "removeTrack", ["track"] = Need("track") });
+                Op(new() { ["op"] = "removeTrack", ["track"] = Need("track") });
+                break;
+            case "move-track":
+                Op(new() { ["op"] = "moveTrack", ["track"] = Need("track"), ["index"] = D(Need("to")) });
                 break;
             case "set-track":
             {
                 var o = new JsonObject { ["op"] = "setTrack", ["track"] = Need("track") };
-                foreach (string k in new[] { "name", "instrument", "volume", "pan", "mute" })
+                foreach (string k in new[] { "name", "instrument", "volume", "pan", "mute", "solo" })
                     if (Opt(k) is { } v) o[k] = v;
                 Op(o);
                 break;
             }
+
+            // 音
             case "add-notes":
             {
                 var notes = new JsonArray();
                 int vel = (int)OptD("velocity", 100);
-                if (Opt("melody") is { } melody) ParseMelody(melody, OptD("at", 0), vel, notes);
+                if (Opt("melody") is { } melody) ParseMelody(melody, Opt("at") is { } at ? PosNum(at) : 0, vel, notes);
                 if (Opt("notes") is { } list) ParseNotes(list, vel, notes);
                 if (notes.Count == 0) throw new DawException(Loc.T("cli.missingArg", "--melody / --notes"));
-                Op(new JsonObject { ["op"] = "addNotes", ["track"] = Need("track"), ["notes"] = notes });
+                Op(new() { ["op"] = "addNotes", ["track"] = Need("track"), ["notes"] = notes });
                 break;
             }
             case "add-chord":
-                Op(new JsonObject
+                Op(new()
                 {
                     ["op"] = "addChord", ["track"] = Need("track"), ["chord"] = Need("chord"),
-                    ["start"] = OptD("at", 0), ["length"] = OptD("length", 4),
+                    ["start"] = OptPos("at") ?? 0, ["length"] = OptD("length", 4),
                     ["octave"] = OptD("octave", 3), ["velocity"] = OptD("velocity", 80),
                 });
                 break;
             case "update-note":
             {
-                var o = new JsonObject { ["op"] = "updateNote", ["track"] = Need("track"), ["id"] = Need("id") };
-                foreach (string k in new[] { "pitch", "start", "length", "velocity" })
+                var o = new JsonObject { ["op"] = "updateNote", ["id"] = Need("id") };
+                foreach (string k in new[] { "pitch", "length", "velocity" })
                     if (Opt(k) is { } v) o[k] = v;
+                if ((OptPos("start") ?? OptPos("at")) is { } s) o["start"] = s;
                 Op(o);
                 break;
             }
             case "remove-notes":
+                Op(Selection(new() { ["op"] = "removeNotes", ["track"] = Need("track") }));
+                break;
+            case "clear-track":
+                Op(new() { ["op"] = "clearTrack", ["track"] = Need("track") });
+                break;
+            case "transpose":
+                Op(Selection(new() { ["op"] = "updateNotes", ["track"] = Need("track"), ["transpose"] = D(Need("semitones")) }));
+                break;
+            case "velocity":
+                Op(Selection(new() { ["op"] = "updateNotes", ["track"] = Need("track"), ["velocity"] = D(Need("value")) }));
+                break;
+            case "set-length":
+                Op(Selection(new() { ["op"] = "updateNotes", ["track"] = Need("track"), ["length"] = D(Need("value")) }));
+                break;
+            case "shift":
+                Op(Selection(new() { ["op"] = "updateNotes", ["track"] = Need("track"), ["shift"] = D(Need("beats")) }));
+                break;
+            case "quantize":
+                Op(Selection(new()
+                {
+                    ["op"] = "quantize", ["track"] = Need("track"), ["grid"] = OptD("grid", 0.25),
+                    ["strength"] = OptD("strength", 1), ["ends"] = Has("ends"),
+                }));
+                break;
+            case "drums":
             {
-                var o = new JsonObject { ["op"] = "removeNotes", ["track"] = Need("track") };
-                if (Opt("ids") is { } ids) o["ids"] = new JsonArray([.. ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (JsonNode)x)]);
-                if (Opt("from") is { } f) o["from"] = D(f);
-                if (Opt("to") is { } t) o["to"] = D(t);
+                var rows = new JsonObject();
+                foreach (var (k, v) in _opt)
+                    if (Drums.IsAlias(k)) rows[k] = v;
+                if (Opt("row") is { } row)   // --row "36=x...x..." のように番号や音名で指定もできる
+                    foreach (string part in row.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string[] kv = part.Split('=', 2);
+                        if (kv.Length == 2) rows[kv[0].Trim()] = kv[1];
+                    }
+                if (rows.Count == 0) throw new DawException(Loc.T("cli.missingArg", "--kick / --snare / --hh ..."));
+                Op(new()
+                {
+                    ["op"] = "drumPattern", ["track"] = Need("track"), ["start"] = OptPos("at") ?? 0,
+                    ["step"] = OptD("step", 0.25), ["repeat"] = OptD("repeat", 1), ["keep"] = Has("keep"), ["rows"] = rows,
+                });
+                break;
+            }
+
+            // クリップ
+            case "add-clip":
+            {
+                double start = PosNum(Need("at"));
+                Op(new() { ["op"] = "addClip", ["track"] = Need("track"), ["start"] = start, ["length"] = LengthOpt(start), ["name"] = Opt("name") });
+                break;
+            }
+            case "move-clip":
+                Op(new() { ["op"] = "moveClip", ["clip"] = Need("clip"), ["start"] = OptPos("at"), ["track"] = Opt("track") });
+                break;
+            case "resize-clip":
+            {
+                var (_, c) = GetProject().FindClip(Need("clip"));
+                Op(new() { ["op"] = "resizeClip", ["clip"] = c.Id, ["length"] = LengthOpt(c.Start) ?? throw new DawException(Loc.T("cli.missingArg", "--length / --bars")) });
+                break;
+            }
+            case "duplicate-clip":
+                Op(new() { ["op"] = "duplicateClip", ["clip"] = Need("clip"), ["start"] = OptPos("at"), ["track"] = Opt("track"), ["count"] = OptD("count", 1) });
+                break;
+            case "split-clip":
+                Op(new() { ["op"] = "splitClip", ["clip"] = Need("clip"), ["at"] = NeedPos("at") });
+                break;
+            case "remove-clip":
+                Op(new() { ["op"] = "removeClip", ["clip"] = Need("clip") });
+                break;
+            case "loop-clip":
+            {
+                var o = new JsonObject { ["op"] = "setClip", ["clip"] = Need("clip") };
+                if (Has("off")) o["loop"] = 0;
+                if (Opt("loop") is { } lp) o["loop"] = D(lp);
+                if (Opt("repeat") is { } rep) o["repeat"] = D(rep);
+                if (o.Count == 2) o["repeat"] = 2;
                 Op(o);
                 break;
             }
-            case "clear-track":
-                Op(new JsonObject { ["op"] = "clearTrack", ["track"] = Need("track") });
+            case "rename-clip":
+                Op(new() { ["op"] = "setClip", ["clip"] = Need("clip"), ["name"] = Need("name") });
                 break;
+
+            // 範囲
+            case "copy-range":
+                Op(new() { ["op"] = "copyRange", ["from"] = NeedPos("from"), ["to"] = NeedPos("to"), ["dest"] = NeedPos("dest"), ["track"] = Opt("track") });
+                break;
+            case "clear-range":
+                Op(new() { ["op"] = "clearRange", ["from"] = NeedPos("from"), ["to"] = NeedPos("to"), ["track"] = Opt("track") });
+                break;
+
+            // マーカー
+            case "add-marker":
+                Op(new() { ["op"] = "addMarker", ["name"] = Need("name"), ["start"] = NeedPos("at") });
+                break;
+            case "set-marker":
+                Op(new() { ["op"] = "setMarker", ["marker"] = Need("marker"), ["name"] = Opt("name"), ["start"] = OptPos("at") });
+                break;
+            case "remove-marker":
+                Op(new() { ["op"] = "removeMarker", ["marker"] = Need("marker") });
+                break;
+
+            // コードトラック
+            case "chord":
+                Op(new() { ["op"] = "setChord", ["chord"] = Need("chord"), ["start"] = NeedPos("at"), ["length"] = Opt("length") is { } l ? D(l) : null });
+                break;
+            case "chords":
+            {
+                var names = new JsonArray([.. Arg(1, "\"C G Am F\"").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(n => (JsonNode)n)]);
+                Op(new() { ["op"] = "setChords", ["chords"] = names, ["start"] = OptPos("at") ?? 0, ["each"] = Opt("each") is { } e ? D(e) : null });
+                break;
+            }
+            case "remove-chord":
+                Op(new() { ["op"] = "removeChord", ["at"] = NeedPos("at") });
+                break;
+            case "chords-to-track":
+                Op(new()
+                {
+                    ["op"] = "chordsToTrack", ["track"] = Need("track"), ["style"] = Opt("style") ?? "block",
+                    ["octave"] = Opt("octave") is { } oc ? D(oc) : null, ["velocity"] = Opt("velocity") is { } cv ? D(cv) : null,
+                    ["from"] = OptPos("from"), ["to"] = OptPos("to"), ["replace"] = Has("replace"),
+                });
+                break;
+
+            // 曲全体
             case "tempo":
-                Op(new JsonObject { ["op"] = "setTempo", ["bpm"] = D(Arg(1, "<bpm>")) });
+                Op(new() { ["op"] = "setTempo", ["bpm"] = D(Arg(1, "<bpm>")), ["at"] = OptPos("at") });
+                break;
+            case "remove-tempo":
+                Op(new() { ["op"] = "removeTempo", ["at"] = NeedPos("at") });
+                break;
+            case "time-sig":
+            {
+                string[] a = Arg(1, "<4/4>").Split('/');
+                if (a.Length != 2) throw new DawException(Loc.T("err.timeSig", _pos[1]));
+                Op(new() { ["op"] = "setTimeSig", ["num"] = D(a[0]), ["den"] = D(a[1]), ["bar"] = OptD("bar", 1) });
+                break;
+            }
+            case "remove-time-sig":
+                Op(new() { ["op"] = "removeTimeSig", ["bar"] = D(Need("bar")) });
+                break;
+            case "key":
+                Op(new() { ["op"] = "setKey", ["key"] = Arg(1, "<key>") });
                 break;
             case "title":
-                Op(new JsonObject { ["op"] = "setTitle", ["title"] = Arg(1, "<title>") });
+                Op(new() { ["op"] = "setTitle", ["title"] = Arg(1, "<title>") });
                 break;
             case "op":
                 Op(JsonNode.Parse(Arg(1, "<json>")) as JsonObject ?? throw new DawException(Loc.T("cli.missingArg", "<json>")));
                 break;
 
             case "undo":
-                Done(ViaApp ? Post("/undo", new JsonObject())["message"]!.ToString() : Session.Open(_project).Undo());
+                Done(ViaApp ? Post("/undo", [])["message"]!.ToString() : Session.Open(_project).Undo());
                 break;
             case "redo":
-                Done(ViaApp ? Post("/redo", new JsonObject())["message"]!.ToString() : Session.Open(_project).Redo());
+                Done(ViaApp ? Post("/redo", [])["message"]!.ToString() : Session.Open(_project).Redo());
                 break;
 
+            // 再生・画面
             case "play": Play(); break;
             case "stop":
                 RequireApp();
-                Post("/stop", new JsonObject());
+                Post("/stop", []);
                 Console.WriteLine(Loc.T("cli.stopped"));
                 break;
             case "status":
                 RequireApp();
-                Console.WriteLine(Post("/status", new JsonObject()).ToJsonString(ProjectIO.Options));
+                Console.WriteLine(Post("/status", []).ToJsonString(ProjectIO.Options));
                 break;
             case "language":
                 RequireApp();
@@ -182,6 +341,19 @@ static class Program
             case "select":
                 RequireApp();
                 Console.WriteLine(Post("/select", new JsonObject { ["track"] = Need("track") })["message"]);
+                break;
+            case "view":
+            {
+                RequireApp();
+                var o = new JsonObject { ["view"] = Arg(1, "arrange|roll") };
+                if (OptPos("at") is { } at) o["at"] = at;
+                if (Opt("track") is { } tr) o["track"] = tr;
+                Console.WriteLine(Post("/view", o)["message"]);
+                break;
+            }
+            case "cursor":
+                RequireApp();
+                Console.WriteLine(Post("/cursor", new JsonObject { ["at"] = PosNode(Arg(1, "<position>")) })["message"]);
                 break;
             case "screenshot":
             {
@@ -196,6 +368,17 @@ static class Program
             default:
                 throw new DawException(Loc.T("cli.unknownCommand", cmd));
         }
+    }
+
+    /// <summary>--ids、または --from・--to（と --pitch）で対象の音を選ぶ。</summary>
+    static JsonObject Selection(JsonObject o)
+    {
+        if (Opt("ids") is { } ids)
+            o["ids"] = new JsonArray([.. ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (JsonNode)x)]);
+        if (OptPos("from") is { } f) o["from"] = f;
+        if (OptPos("to") is { } t) o["to"] = t;
+        if (Opt("pitch") is { } p) o["pitch"] = p;
+        return o;
     }
 
     // ---- アプリとのやりとり ----
@@ -239,7 +422,7 @@ static class Program
     }
 
     /// <summary>アプリは変更のたびに保存するので、ファイルがいつも最新。</summary>
-    static Project GetProject() => ProjectIO.Load(_project!);
+    static Project GetProject() => _loaded ??= ProjectIO.Load(_project!);
 
     // ---- 入力の書き方 ----
 
@@ -249,7 +432,7 @@ static class Program
         double pos = at;
         foreach (string tok in text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
         {
-            string[] a = tok.Split('/', ':', '*');
+            string[] a = tok.Split('/', '*');
             if (a.Length > 2 || a[0].Length == 0) throw new DawException(Loc.T("cli.melodyToken", tok));
             double len = a.Length == 2 ? D(a[1]) : 1;
             if (a[0] is not ("-" or "r" or "R"))
@@ -258,7 +441,7 @@ static class Program
         }
     }
 
-    /// <summary>"C4:0:1,E4:1:1:90" のように、高さ:開始:長さ[:強さ] を並べる。</summary>
+    /// <summary>"C4:0:1,E4:1:1" のように、高さ:開始（拍）:長さ[:強さ] を並べる。</summary>
     static void ParseNotes(string text, int vel, JsonArray notes)
     {
         foreach (string tok in text.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries))
@@ -277,15 +460,34 @@ static class Program
 
     static void PrintState(Project p)
     {
+        string F(double b) => p.FormatPos(b);
         Console.WriteLine(Loc.T("st.header", p.Title, Loc.N(p.Bpm), p.TimeSig[0], p.TimeSig[1], p.Key));
+        if (p.Tempos.Count > 0)
+            Console.WriteLine(Loc.T("st.tempos", string.Join(", ", p.Tempos.Select(t => $"{F(t.Beat)} ♩={Loc.N(t.Bpm)}"))));
+        if (p.TimeSigs.Count > 0)
+            Console.WriteLine(Loc.T("st.timeSigs", string.Join(", ", p.TimeSigs.Select(t => Loc.T("st.timeSigItem", t.Bar, t.Num, t.Den)))));
+        if (p.Markers.Count > 0)
+            Console.WriteLine(Loc.T("st.markers", string.Join(", ", p.Markers.Select(m => $"{m.Name} {F(m.Start)}"))));
+        if (p.Chords.Count > 0)
+            Console.WriteLine(Loc.T("st.chords", string.Join("  ", p.Chords.Select(c => $"{F(c.Start)} {c.Name}({Loc.N(c.Length)})"))));
         if (p.Tracks.Count == 0) { Console.WriteLine(Loc.T("st.noTracks")); return; }
+        bool full = !Has("brief");
         for (int i = 0; i < p.Tracks.Count; i++)
         {
             var t = p.Tracks[i];
-            Console.WriteLine(Loc.T("st.track", i + 1, t.Name, t.Instrument, Loc.N(t.Volume), Loc.N(t.Pan), t.Notes.Count,
-                t.Mute ? Loc.T("st.muted") : ""));
-            foreach (var n in t.Notes)
-                Console.WriteLine(Loc.T("st.note", n.Id, Pitch.Name(n.Pitch), n.Pitch, Loc.N(n.Start), Loc.N(n.Length), n.Velocity, n.By));
+            string flags = (t.Mute ? Loc.T("st.muted") : "") + (t.Solo ? Loc.T("st.solo") : "");
+            Console.WriteLine(Loc.T("st.track", i + 1, t.Name, t.Instrument, Loc.N(t.Volume), Loc.N(t.Pan), t.Clips.Sum(c => c.Notes.Count), flags));
+            foreach (var c in t.Clips)
+            {
+                string loop = c.Loop > 0 ? Loc.T("st.loop", Loc.N(c.Loop)) : "";
+                Console.WriteLine(Loc.T("st.clip", c.Id, c.Name.Length > 0 ? $" 「{c.Name}」" : "", F(c.Start), F(c.End), Loc.N(c.Length), loop));
+                if (!full) continue;
+                foreach (var n in c.Notes)
+                {
+                    string name = t.IsDrums ? Drums.Name(n.Pitch) : Pitch.Name(n.Pitch);
+                    Console.WriteLine(Loc.T("st.note", n.Id, name, n.Pitch, F(c.Start + n.Start), Loc.N(n.Length), n.Velocity, n.By));
+                }
+            }
         }
     }
 
@@ -301,25 +503,26 @@ static class Program
 
     static void Play()
     {
-        double from = OptD("from", 0);
         if (ViaApp)
         {
-            var r = Post("/play", new JsonObject { ["from"] = from });
+            var body = new JsonObject();
+            if (OptPos("from") is { } f) body["from"] = f;
+            var r = Post("/play", body);
             Console.WriteLine(Loc.T("cli.playing", r["seconds"]) + " " + Loc.T("cli.viaApp"));
             return;
         }
         using var player = new Player();
         using var done = new ManualResetEventSlim();
         player.Stopped += done.Set;
-        player.Play(GetProject(), from);
-        Console.WriteLine(Loc.T("cli.playingLocal", Loc.N(player.DurationSec)));
+        player.Play(GetProject(), Opt("from") is { } from ? PosNum(from) : 0);
+        Console.WriteLine(Loc.T("cli.playingLocal", Loc.N(Math.Round(player.DurationSec, 1))));
         done.Wait(TimeSpan.FromSeconds(player.DurationSec + 3));
         if (player.LastError != null) throw new DawException(player.LastError);
     }
 
     static void Export()
     {
-        string kind = Arg(1, "wav|midi|png");
+        string kind = Arg(1, "wav|midi|png|arrange");
         string path = Path.GetFullPath(Arg(2, "<path>"));
         var p = GetProject();
         switch (kind)
@@ -327,6 +530,7 @@ static class Program
             case "wav": WavWriter.Write(path, Synth.Render(p)); break;
             case "midi" or "mid": MidiWriter.Write(path, p); break;
             case "png": PianoRollPainter.ExportPng(p, Opt("track") is { } t ? p.FindTrack(t) : null, path); break;
+            case "arrange": ArrangePainter.ExportPng(p, path); break;
             default: throw new DawException(Loc.T("cli.exportKind"));
         }
         Console.WriteLine(Loc.T("msg.exported", path));

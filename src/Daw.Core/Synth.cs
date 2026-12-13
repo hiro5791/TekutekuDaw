@@ -15,17 +15,21 @@ public static class Synth
     /// <summary>曲全体をレンダリングする。戻り値は L R L R … の並び。</summary>
     public static float[] Render(Project p)
     {
-        double spb = 60.0 / p.Bpm;
-        int frames = (int)((p.LengthBeats * spb + 1.5) * SampleRate);
+        var tm = new TempoMap(p);
+        int frames = (int)((tm.Seconds(p.NotesEnd) + 1.5) * SampleRate);
         var buf = new float[frames * 2];
+        bool anySolo = p.Tracks.Any(t => t.Solo);
         foreach (var t in p.Tracks)
         {
-            if (t.Mute) continue;
+            if (t.Mute || (anySolo && !t.Solo)) continue;
             double ang = (t.Pan + 1) * Math.PI / 4;
             float gl = (float)(Math.Cos(ang) * Math.Sqrt(2) * t.Volume);
             float gr = (float)(Math.Sin(ang) * Math.Sqrt(2) * t.Volume);
-            foreach (var n in t.Notes)
-                RenderVoice(t.Instrument, n.Pitch, n.Length * spb, n.Velocity, buf, (int)(n.Start * spb * SampleRate), gl, gr);
+            foreach (var n in t.Placed())
+            {
+                double s0 = tm.Seconds(n.Start);
+                RenderVoice(t.Instrument, n.Pitch, tm.Seconds(n.End) - s0, n.Velocity, buf, (int)(s0 * SampleRate), gl, gr);
+            }
         }
         for (int i = 0; i < buf.Length; i++) buf[i] = (float)Math.Tanh(buf[i]);
         return buf;
@@ -140,7 +144,9 @@ public static class Synth
         switch (pitch)
         {
             case 35 or 36: len = 0.45; break;
-            case 38 or 40 or 39 or 37: len = 0.3; break;
+            case 38 or 40: len = 0.3; break;
+            case 39: len = 0.35; break;
+            case 37: len = 0.08; break;
             case 42 or 44: len = 0.08; break;
             case 46: len = 0.45; break;
             case 49 or 51 or 57: len = 1.4; break;
@@ -158,10 +164,21 @@ public static class Synth
                     ph += (45 + 110 * Math.Exp(-t * 28)) / SampleRate;
                     y = Math.Sin(2 * Math.PI * ph) * Math.Exp(-t * 9) + noise * 0.15 * Math.Exp(-t * 200);
                     break;
-                case 38 or 40 or 39 or 37:
+                case 38 or 40:
                     ph += 190.0 / SampleRate;
                     lp += 0.25 * (noise - lp);
                     y = (noise - lp) * 0.8 * Math.Exp(-t * 18) + Math.Sin(2 * Math.PI * ph) * 0.5 * Math.Exp(-t * 25);
+                    break;
+                case 39:   // クラップ：短いノイズを3回重ねる
+                {
+                    double env = t < 0.01 ? Math.Exp(-t * 300) : t < 0.02 ? Math.Exp(-(t - 0.01) * 300) : Math.Exp(-(t - 0.02) * 18);
+                    lp += 0.35 * (noise - lp);
+                    y = (noise - lp) * env;
+                    break;
+                }
+                case 37:   // リムショット：高い短い音
+                    ph += 1700.0 / SampleRate;
+                    y = Math.Sin(2 * Math.PI * ph) * 0.6 * Math.Exp(-t * 60) + noise * 0.3 * Math.Exp(-t * 120);
                     break;
                 case 42 or 44:
                     lp += 0.5 * (noise - lp);
@@ -176,7 +193,7 @@ public static class Synth
                     y = (noise - lp) * 0.5 * Math.Exp(-t * 3);
                     break;
                 default:   // タム類：音の高さに合わせた、下がっていくサイン波
-                    double f0 = 440 * Math.Pow(2, (pitch - 69 - 12) / 12.0);
+                    double f0 = 440 * Math.Pow(2, (pitch - 69 - 5) / 12.0);
                     ph += f0 * (1 + 0.5 * Math.Exp(-t * 20)) / SampleRate;
                     y = Math.Sin(2 * Math.PI * ph) * Math.Exp(-t * 10);
                     break;

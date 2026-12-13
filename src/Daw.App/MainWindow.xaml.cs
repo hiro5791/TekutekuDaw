@@ -1,5 +1,5 @@
+using System.Globalization;
 using System.IO;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +18,8 @@ public partial class MainWindow : Window
 {
     static readonly double[] Lengths = [4, 2, 1, 0.5, 0.25];
     static readonly string[] LengthKeys = ["len.whole", "len.half", "len.quarter", "len.eighth", "len.sixteenth"];
+    static readonly double[] Grids = [1, 0.5, 0.25, 0.125, 1.0 / 3, 1.0 / 6];
+    static readonly string[] GridKeys = ["grid.4", "grid.8", "grid.16", "grid.32", "grid.8t", "grid.16t"];
     static readonly Brush UserBrush = new SolidColorBrush(Color.FromRgb(0x1D, 0x4E, 0xD8));
     static readonly Brush ClaudeBrush = new SolidColorBrush(Color.FromRgb(0xC2, 0x41, 0x0C));
 
@@ -28,6 +30,8 @@ public partial class MainWindow : Window
     readonly bool _apiOn;
     bool _refreshing;
     string? _trackId;
+    double _cursor;
+    string _view = "arrange";
 
     public MainWindow(string path)
     {
@@ -38,8 +42,29 @@ public partial class MainWindow : Window
         _trackId = Session.Project.Tracks.FirstOrDefault()?.Id;
 
         Roll.Session = Session;
-        Roll.Error += msg => StatusText.Text = msg;
+        Arrange.Session = Session;
+        Headers.Session = Session;
+        Velocity.Session = Session;
         Keys.Layout = Roll.Layout;
+        Velocity.Layout = Roll.Layout;
+        Headers.Layout = Arrange.Layout;
+
+        foreach (var c in new TimelineControl[] { Roll, Arrange })
+        {
+            c.Error += ShowError;
+            c.CursorRequested += SetCursor;
+            c.MarkerAddRequested += AddMarkerAt;
+            c.MarkerMenuRequested += ShowMarkerMenu;
+            c.ChordEditRequested += EditChord;
+            c.ChordMenuRequested += ShowChordMenu;
+        }
+        Velocity.Error += ShowError;
+        Headers.Error += ShowError;
+        Headers.TrackSelected += t => { _trackId = t.Id; RefreshAll(); };
+        Headers.TrackMenuRequested += ShowTrackMenu;
+        Arrange.ClipSelected += (t, _) => { if (t != null) { _trackId = t.Id; RefreshAll(); } };
+        Arrange.ClipOpenRequested += (t, c) => { _trackId = t.Id; SetView("roll"); Reveal(c.Start); };
+        Arrange.ClipMenuRequested += ShowClipMenu;
 
         Session.Changed += RefreshAll;
         Loc.Changed += ApplyLanguage;
@@ -50,9 +75,12 @@ public partial class MainWindow : Window
         _apiOn = _api.Start();
 
         ApplyLanguage();
-        Loaded += (_, _) => RollScroll.ScrollToVerticalOffset(Roll.Layout.Y(79));
+        SetView(Session.Project.Tracks.Any(t => t.Clips.Count > 0) ? "arrange" : "roll");
+        Loaded += (_, _) => RollScroll.ScrollToVerticalOffset(Roll.Layout.Y(79) - Roll.Layout.TopH);
         Closed += (_, _) => { _api.Stop(); _player.Dispose(); };
     }
+
+    Track? SelectedTrack => Session.Project.Tracks.FirstOrDefault(t => t.Id == _trackId);
 
     // ---- 表示の更新 ----
 
@@ -63,22 +91,38 @@ public partial class MainWindow : Window
         PlayBtn.Content = Loc.T("ui.play");
         StopBtn.Content = Loc.T("ui.stop");
         TempoLabel.Text = Loc.T("ui.tempo");
-        TrackLabel.Text = Loc.T("ui.track");
-        AddTrackBtn.Content = Loc.T("ui.addTrack");
-        InstrumentLabel.Text = Loc.T("ui.instrument");
-        LengthLabel.Text = Loc.T("ui.noteLength");
+        TimeSigLabel.Text = Loc.T("ui.timeSig");
+        KeyLabel.Text = Loc.T("ui.key");
         UndoBtn.Content = Loc.T("ui.undo");
         RedoBtn.Content = Loc.T("ui.redo");
         WavBtn.Content = Loc.T("ui.exportWav");
         MidiBtn.Content = Loc.T("ui.exportMidi");
         LanguageLabel.Text = Loc.T("ui.language");
+        ArrangeTab.Content = Loc.T("ui.viewArrange");
+        RollTab.Content = Loc.T("ui.viewRoll");
+        TrackLabel.Text = Loc.T("ui.track");
+        AddTrackBtn.Content = Loc.T("ui.addTrack");
+        InstrumentLabel.Text = Loc.T("ui.instrument");
+        LengthLabel.Text = Loc.T("ui.noteLength");
+        GridLabel.Text = Loc.T("ui.grid");
+        QuantizeBtn.Content = Loc.T("ui.quantize");
+        QuantizeBtn.ToolTip = Loc.T("ui.quantizeTip");
+        ScaleCheck.Content = Loc.T("ui.showScale");
+        ChordsToTrackBtn.Content = Loc.T("ui.chordsToTrack");
+        ChordsToTrackBtn.ToolTip = Loc.T("ui.chordsToTrackTip");
+        ZoomOutBtn.ToolTip = Loc.T("ui.zoomOut");
+        ZoomInBtn.ToolTip = Loc.T("ui.zoomIn");
         HistoryLabel.Text = Loc.T("ui.history");
-        LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T("ui.hint");
+        VelocityLabel.Text = Loc.T("ui.velocity");
         ApiText.Text = Loc.T(_apiOn ? "ui.apiOn" : "ui.apiOff", ApiServer.Port);
 
         int li = LengthCombo.SelectedIndex < 0 ? 2 : LengthCombo.SelectedIndex;
         LengthCombo.ItemsSource = LengthKeys.Select(k => Loc.T(k)).ToList();
         LengthCombo.SelectedIndex = li;
+        int gi = GridCombo.SelectedIndex < 0 ? 2 : GridCombo.SelectedIndex;
+        GridCombo.ItemsSource = GridKeys.Select(k => Loc.T(k)).ToList();
+        GridCombo.SelectedIndex = gi;
+        ScaleCheck.IsChecked = Roll.ShowScale;
         InstrumentCombo.ItemsSource = Synth.Instruments.Select(Synth.DisplayName).ToList();
         LanguageCombo.ItemsSource = Loc.Languages.Select(l => l.Name).ToList();
         LanguageCombo.SelectedIndex = Array.FindIndex(Loc.Languages, l => l.Code == Loc.Lang);
@@ -92,13 +136,16 @@ public partial class MainWindow : Window
         var p = Session.Project;
         Title = $"{p.Title} - {Loc.T("app.name")}";
         if (!TempoBox.IsKeyboardFocused) TempoBox.Text = Loc.N(p.Bpm);
+        if (!TimeSigBox.IsKeyboardFocused) TimeSigBox.Text = $"{p.TimeSig[0]}/{p.TimeSig[1]}";
+        if (!KeyBox.IsKeyboardFocused) KeyBox.Text = p.Key;
 
         if (p.Tracks.All(t => t.Id != _trackId)) _trackId = p.Tracks.FirstOrDefault()?.Id;
         TrackCombo.ItemsSource = p.Tracks.Select(t => t.Name).ToList();
         TrackCombo.SelectedIndex = p.Tracks.FindIndex(t => t.Id == _trackId);
-        var sel = p.Tracks.FirstOrDefault(t => t.Id == _trackId);
+        var sel = SelectedTrack;
         InstrumentCombo.SelectedIndex = sel == null ? -1 : Array.IndexOf(Synth.Instruments, sel.Instrument);
         InstrumentCombo.IsEnabled = sel != null;
+        LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T(_view == "arrange" ? "ui.hintArrange" : sel?.IsDrums == true ? "ui.hintDrums" : "ui.hint");
 
         HistoryList.ItemsSource = Session.History.Reverse()
             .Select(e => new HistoryRow(
@@ -108,30 +155,91 @@ public partial class MainWindow : Window
         UndoBtn.IsEnabled = Session.CanUndo;
         RedoBtn.IsEnabled = Session.CanRedo;
 
+        double beats = Math.Max(64, p.CeilBar(Math.Max(p.LengthBeats, Math.Max(p.NotesEnd, _cursor))) + 16);
+        var L = Roll.Layout;
+        L.Beats = beats;
+        bool drum = sel?.IsDrums == true;
+        if (drum != L.Drum || drum)
+        {
+            L.Drum = drum;
+            L.Rows = drum ? RollLayout.DrumRows(sel) : RollLayout.Range(24, 108);
+            L.RowH = drum ? 22 : 14;
+            KeysColumn.Width = new GridLength(drum ? 100 : 56);
+        }
+        Arrange.Layout.Beats = beats;
         Roll.TrackId = _trackId;
+        Velocity.TrackId = _trackId;
+        Headers.SelTrackId = _trackId;
+        if (Arrange.SelClipId != null && !p.Tracks.Any(t => t.Clips.Any(c => c.Id == Arrange.SelClipId))) Arrange.SelClipId = null;
         Roll.Refresh();
+        Arrange.Refresh();
+        Keys.InvalidateMeasure(); Keys.InvalidateVisual();
+        Velocity.InvalidateMeasure(); Velocity.InvalidateVisual();
+        Headers.InvalidateMeasure(); Headers.InvalidateVisual();
+        UpdateCursor();
         _refreshing = false;
+    }
+
+    void SetView(string view)
+    {
+        _view = view;
+        ArrangeView.Visibility = view == "arrange" ? Visibility.Visible : Visibility.Collapsed;
+        RollView.Visibility = view == "roll" ? Visibility.Visible : Visibility.Collapsed;
+        ArrangeTab.IsChecked = view == "arrange";
+        RollTab.IsChecked = view == "roll";
+        RefreshAll();
+    }
+
+    void ShowError(string message) => StatusText.Text = message;
+
+    void SetCursor(double beat)
+    {
+        _cursor = Math.Max(0, beat);
+        UpdateCursor();
+    }
+
+    void UpdateCursor()
+    {
+        RollCursor.Margin = new Thickness(Roll.Layout.X(_cursor), 0, 0, 0);
+        ArrCursor.Margin = new Thickness(Arrange.Layout.X(_cursor), 0, 0, 0);
+        PosText.Text = Loc.T("ui.position", Session.Project.FormatPos(_cursor));
+    }
+
+    /// <summary>その位置が見えるように横へスクロールする。</summary>
+    void Reveal(double beat)
+    {
+        UpdateLayout();
+        if (_view == "roll") RollScroll.ScrollToHorizontalOffset(Math.Max(0, Roll.Layout.X(beat) - 40));
+        else ArrangeScroll.ScrollToHorizontalOffset(Math.Max(0, Arrange.Layout.X(beat) - 40));
     }
 
     void UpdatePlayState()
     {
         if (_player.IsPlaying) return;
         _timer.Stop();
-        Playhead.Visibility = Visibility.Collapsed;
+        RollPlayhead.Visibility = Visibility.Collapsed;
+        ArrPlayhead.Visibility = Visibility.Collapsed;
     }
 
     void UpdatePlayhead()
     {
         if (!_player.IsPlaying) { UpdatePlayState(); return; }
-        Playhead.Margin = new Thickness(Roll.Layout.X(_player.PositionBeat), 0, 0, 0);
+        double beat = _player.PositionBeat;
+        double xr = Roll.Layout.X(beat), xa = Arrange.Layout.X(beat);
+        RollPlayhead.Margin = new Thickness(xr, 0, 0, 0);
+        ArrPlayhead.Margin = new Thickness(xa, 0, 0, 0);
+        var (sv, x) = _view == "roll" ? (RollScroll, xr) : (ArrangeScroll, xa);
+        if (x > sv.HorizontalOffset + sv.ViewportWidth - 30 || x < sv.HorizontalOffset) sv.ScrollToHorizontalOffset(Math.Max(0, x - 60));
+        PosText.Text = Loc.T("ui.position", Session.Project.FormatPos(beat));
     }
 
     // ---- 画面と Claude の両方から呼ぶ操作 ----
 
-    public double Play(double fromBeat = 0)
+    public double Play(double? fromBeat = null)
     {
-        _player.Play(Session.Project, fromBeat);
-        Playhead.Visibility = Visibility.Visible;
+        _player.Play(Session.Project, fromBeat ?? _cursor);
+        RollPlayhead.Visibility = Visibility.Visible;
+        ArrPlayhead.Visibility = Visibility.Visible;
         _timer.Start();
         return _player.DurationSec;
     }
@@ -140,6 +248,7 @@ public partial class MainWindow : Window
     {
         _player.Stop();
         UpdatePlayState();
+        UpdateCursor();
     }
 
     public string SelectTrack(string key)
@@ -152,6 +261,7 @@ public partial class MainWindow : Window
 
     public void SaveScreenshot(string path)
     {
+        UpdateLayout();
         var root = (FrameworkElement)Content;
         var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         var dv = new DrawingVisual();
@@ -162,7 +272,7 @@ public partial class MainWindow : Window
             dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
         }
         bmp.Render(dv);
-        PianoRollPainter.SavePng(bmp, path);
+        Theme.SavePng(bmp, path);
     }
 
     /// <summary>Claude のコマンドからの依頼を処理する（画面のスレッドで呼ばれる）。</summary>
@@ -184,16 +294,32 @@ public partial class MainWindow : Window
             case "/redo": return Ok(Session.Redo());
             case "/play":
             {
-                double from = body["from"] is JsonValue v && v.TryGetValue(out double d) ? d : 0;
+                double? from = body["from"] is JsonNode f ? Pos(f) : null;
                 return new JsonObject { ["ok"] = true, ["seconds"] = Math.Round(Play(from), 1) };
             }
+            case "/stop": StopPlayback(); return Ok("");
             case "/status":
                 return new JsonObject
                 {
-                    ["ok"] = true, ["playing"] = _player.IsPlaying, ["beat"] = Math.Round(_player.PositionBeat, 2),
-                    ["error"] = _player.LastError, ["track"] = Session.Project.Tracks.FirstOrDefault(t => t.Id == _trackId)?.Name,
+                    ["ok"] = true, ["playing"] = _player.IsPlaying,
+                    ["position"] = Session.Project.FormatPos(_player.IsPlaying ? _player.PositionBeat : _cursor),
+                    ["beat"] = Math.Round(_player.IsPlaying ? _player.PositionBeat : _cursor, 2),
+                    ["error"] = _player.LastError, ["view"] = _view, ["track"] = SelectedTrack?.Name,
                     ["language"] = Loc.Lang,
                 };
+            case "/select": return Ok(SelectTrack(body["track"]?.ToString() ?? ""));
+            case "/view":
+            {
+                string v = body["view"]?.ToString() ?? _view;
+                if (v is not ("arrange" or "roll")) throw new DawException(Loc.T("cli.viewKind"));
+                if (body["track"] is JsonNode tr) _trackId = Session.Project.FindTrack(tr.ToString()).Id;
+                SetView(v);
+                if (body["at"] is JsonNode at) Reveal(Pos(at));
+                return Ok(Loc.T(v == "arrange" ? "ui.viewArrange" : "ui.viewRoll"));
+            }
+            case "/cursor":
+                SetCursor(body["at"] is JsonNode a ? Pos(a) : throw new DawException(Loc.T("err.missing", "at")));
+                return Ok(Loc.T("ui.position", Session.Project.FormatPos(_cursor)));
             case "/language":
             {
                 string code = body["language"]?.ToString() ?? "";
@@ -201,8 +327,6 @@ public partial class MainWindow : Window
                 Loc.SetLanguage(code);
                 return Ok(Loc.Languages.First(l => l.Code == code).Name);
             }
-            case "/stop": StopPlayback(); return Ok("");
-            case "/select": return Ok(SelectTrack(body["track"]?.ToString() ?? ""));
             case "/screenshot":
                 SaveScreenshot(body["path"]?.ToString() ?? throw new DawException(Loc.T("err.missing", "path")));
                 return Ok("");
@@ -210,6 +334,8 @@ public partial class MainWindow : Window
                 throw new DawException(Loc.T("err.unknownOp", path));
         }
     }
+
+    double Pos(JsonNode n) => n is JsonValue v && v.TryGetValue(out double d) ? d : Session.Project.ParsePos(n.ToString());
 
     static JsonObject Ok(string message) => new() { ["ok"] = true, ["message"] = message };
 
@@ -221,31 +347,55 @@ public partial class MainWindow : Window
         catch (DawException e) { StatusText.Text = e.Message; }
     }
 
-    void Apply(JsonObject op) => Try(() => Session.Apply(op, "user"));
+    bool Apply(JsonObject op)
+    {
+        try { Session.Apply(op, "user"); StatusText.Text = ""; return true; }
+        catch (DawException e) { StatusText.Text = e.Message; return false; }
+    }
+
+    string? Ask(string titleKey, string promptKey, string initial) => InputDialog.Show(this, Loc.T(titleKey), Loc.T(promptKey), initial);
 
     void Play_Click(object sender, RoutedEventArgs e) => Play();
     void Stop_Click(object sender, RoutedEventArgs e) => StopPlayback();
     void Undo_Click(object sender, RoutedEventArgs e) => Try(() => Session.Undo());
     void Redo_Click(object sender, RoutedEventArgs e) => Try(() => Session.Redo());
+    void ArrangeTab_Click(object sender, RoutedEventArgs e) => SetView("arrange");
+    void RollTab_Click(object sender, RoutedEventArgs e) => SetView("roll");
+
     void AddTrack_Click(object sender, RoutedEventArgs e)
     {
-        Apply(new JsonObject { ["op"] = "addTrack" });
+        if (!Apply(new JsonObject { ["op"] = "addTrack" })) return;
         _trackId = Session.Project.Tracks.LastOrDefault()?.Id;
         RefreshAll();
     }
 
-    void TempoBox_KeyDown(object sender, KeyEventArgs e)
+    void Box_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) { TempoBox_Commit(sender, e); Keyboard.ClearFocus(); e.Handled = true; }
+        if (e.Key != Key.Enter) return;
+        Keyboard.ClearFocus();
+        e.Handled = true;
     }
 
     void TempoBox_Commit(object sender, RoutedEventArgs e)
     {
-        if (double.TryParse(TempoBox.Text, System.Globalization.CultureInfo.InvariantCulture, out double bpm))
-        {
-            if (Math.Abs(bpm - Session.Project.Bpm) > 0.001) Apply(new JsonObject { ["op"] = "setTempo", ["bpm"] = bpm });
-        }
+        if (double.TryParse(TempoBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double bpm) && Math.Abs(bpm - Session.Project.Bpm) > 0.001)
+            Apply(new JsonObject { ["op"] = "setTempo", ["bpm"] = bpm });
         TempoBox.Text = Loc.N(Session.Project.Bpm);
+    }
+
+    void TimeSigBox_Commit(object sender, RoutedEventArgs e)
+    {
+        var p = Session.Project;
+        string[] a = TimeSigBox.Text.Split('/');
+        if (a.Length == 2 && int.TryParse(a[0], out int num) && int.TryParse(a[1], out int den) && (num != p.TimeSig[0] || den != p.TimeSig[1]))
+            Apply(new JsonObject { ["op"] = "setTimeSig", ["bar"] = 1, ["num"] = num, ["den"] = den });
+        TimeSigBox.Text = $"{Session.Project.TimeSig[0]}/{Session.Project.TimeSig[1]}";
+    }
+
+    void KeyBox_Commit(object sender, RoutedEventArgs e)
+    {
+        if (KeyBox.Text.Trim() != Session.Project.Key) Apply(new JsonObject { ["op"] = "setKey", ["key"] = KeyBox.Text.Trim() });
+        KeyBox.Text = Session.Project.Key;
     }
 
     void TrackCombo_Changed(object sender, SelectionChangedEventArgs e)
@@ -266,6 +416,46 @@ public partial class MainWindow : Window
         if (LengthCombo.SelectedIndex >= 0) Roll.NewNoteLength = Lengths[LengthCombo.SelectedIndex];
     }
 
+    void GridCombo_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (GridCombo.SelectedIndex < 0) return;
+        Roll.Grid = Grids[GridCombo.SelectedIndex];
+        Roll.InvalidateVisual();
+    }
+
+    void ScaleCheck_Click(object sender, RoutedEventArgs e)
+    {
+        Roll.ShowScale = ScaleCheck.IsChecked == true;
+        Roll.InvalidateVisual();
+    }
+
+    void Quantize_Click(object sender, RoutedEventArgs e)
+    {
+        if (_trackId != null) Apply(new JsonObject { ["op"] = "quantize", ["track"] = _trackId, ["grid"] = Roll.Grid });
+    }
+
+    void ChordsToTrack_Click(object sender, RoutedEventArgs e)
+    {
+        if (_trackId == null) return;
+        var menu = new ContextMenu { PlacementTarget = ChordsToTrackBtn };
+        foreach (string style in Chords.Styles)
+            Item(menu, Loc.T("style." + style), () => Apply(new JsonObject
+            {
+                ["op"] = "chordsToTrack", ["track"] = _trackId, ["style"] = style, ["replace"] = true,
+            }));
+        Open(menu);
+    }
+
+    void Zoom(double factor)
+    {
+        if (_view == "roll") Roll.Layout.PxPerBeat = Math.Clamp(Roll.Layout.PxPerBeat * factor, 8, 200);
+        else Arrange.Layout.PxPerBeat = Math.Clamp(Arrange.Layout.PxPerBeat * factor, 2, 80);
+        RefreshAll();
+    }
+
+    void ZoomOut_Click(object sender, RoutedEventArgs e) => Zoom(1 / 1.25);
+    void ZoomIn_Click(object sender, RoutedEventArgs e) => Zoom(1.25);
+
     void LanguageCombo_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_refreshing || LanguageCombo.SelectedIndex < 0) return;
@@ -274,7 +464,125 @@ public partial class MainWindow : Window
         Loc.SetLanguage(code);
     }
 
-    void RollScroll_Changed(object sender, ScrollChangedEventArgs e) => KeysScroll.ScrollToVerticalOffset(e.VerticalOffset);
+    void RollScroll_Changed(object sender, ScrollChangedEventArgs e)
+    {
+        KeysScroll.ScrollToVerticalOffset(e.VerticalOffset);
+        VelocityScroll.ScrollToHorizontalOffset(e.HorizontalOffset);
+        if (Math.Abs(Roll.Layout.StickyTop - e.VerticalOffset) > 0.1)
+        {
+            Roll.Layout.StickyTop = e.VerticalOffset;
+            Roll.InvalidateVisual();
+            Keys.InvalidateVisual();
+        }
+    }
+
+    void ArrangeScroll_Changed(object sender, ScrollChangedEventArgs e)
+    {
+        HeadersScroll.ScrollToVerticalOffset(e.VerticalOffset);
+        if (Math.Abs(Arrange.Layout.StickyTop - e.VerticalOffset) > 0.1)
+        {
+            Arrange.Layout.StickyTop = e.VerticalOffset;
+            Arrange.InvalidateVisual();
+            Headers.InvalidateVisual();
+        }
+    }
+
+    // ---- 右クリックのメニューと、名前を入れる窓 ----
+
+    static void Item(ContextMenu menu, string header, Action action)
+    {
+        var mi = new MenuItem { Header = header };
+        mi.Click += (_, _) => action();
+        menu.Items.Add(mi);
+    }
+
+    void Open(ContextMenu menu)
+    {
+        menu.FlowDirection = FlowDirection;
+        menu.IsOpen = true;
+    }
+
+    void AddMarkerAt(double beat)
+    {
+        string? name = Ask("ui.markerTitle", "ui.markerPrompt", Loc.T("ui.markerDefault", Session.Project.Markers.Count + 1));
+        if (!string.IsNullOrEmpty(name)) Apply(new JsonObject { ["op"] = "addMarker", ["name"] = name, ["start"] = beat });
+    }
+
+    void ShowMarkerMenu(Marker m)
+    {
+        var menu = new ContextMenu();
+        Item(menu, Loc.T("ui.rename"), () =>
+        {
+            string? name = Ask("ui.markerTitle", "ui.markerPrompt", m.Name);
+            if (!string.IsNullOrEmpty(name)) Apply(new JsonObject { ["op"] = "setMarker", ["marker"] = m.Id, ["name"] = name });
+        });
+        Item(menu, Loc.T("ui.moveToCursor"), () => Apply(new JsonObject { ["op"] = "setMarker", ["marker"] = m.Id, ["start"] = _cursor }));
+        Item(menu, Loc.T("ui.delete"), () => Apply(new JsonObject { ["op"] = "removeMarker", ["marker"] = m.Id }));
+        Open(menu);
+    }
+
+    void EditChord(double beat, ChordEvent? ch)
+    {
+        string? name = Ask("ui.chordTitle", "ui.chordPrompt", ch?.Name ?? "");
+        if (name == null) return;
+        if (name.Length == 0)
+        {
+            if (ch != null) Apply(new JsonObject { ["op"] = "removeChord", ["at"] = ch.Start });
+            return;
+        }
+        var op = new JsonObject { ["op"] = "setChord", ["chord"] = name, ["start"] = ch?.Start ?? beat };
+        if (ch != null) op["length"] = ch.Length;
+        Apply(op);
+    }
+
+    void ShowChordMenu(ChordEvent ch)
+    {
+        var menu = new ContextMenu();
+        Item(menu, Loc.T("ui.edit"), () => EditChord(ch.Start, ch));
+        Item(menu, Loc.T("ui.delete"), () => Apply(new JsonObject { ["op"] = "removeChord", ["at"] = ch.Start }));
+        Open(menu);
+    }
+
+    void ShowClipMenu(Track t, Clip c, double beat)
+    {
+        var menu = new ContextMenu();
+        Item(menu, Loc.T("ui.openInRoll"), () => { _trackId = t.Id; SetView("roll"); Reveal(c.Start); });
+        Item(menu, Loc.T("ui.duplicate"), () => Apply(new JsonObject { ["op"] = "duplicateClip", ["clip"] = c.Id }));
+        if (beat > c.Start && beat < c.End)
+            Item(menu, Loc.T("ui.splitHere", Session.Project.FormatPos(beat)), () => Apply(new JsonObject { ["op"] = "splitClip", ["clip"] = c.Id, ["at"] = beat }));
+        if (c.Loop > 0)
+            Item(menu, Loc.T("ui.loopOff"), () => Apply(new JsonObject { ["op"] = "setClip", ["clip"] = c.Id, ["loop"] = 0 }));
+        else
+            Item(menu, Loc.T("ui.loopTwice"), () => Apply(new JsonObject { ["op"] = "setClip", ["clip"] = c.Id, ["repeat"] = 2 }));
+        Item(menu, Loc.T("ui.rename"), () =>
+        {
+            string? name = Ask("ui.clipTitle", "ui.clipPrompt", c.Name);
+            if (name != null) Apply(new JsonObject { ["op"] = "setClip", ["clip"] = c.Id, ["name"] = name });
+        });
+        Item(menu, Loc.T("ui.delete"), () => Apply(new JsonObject { ["op"] = "removeClip", ["clip"] = c.Id }));
+        Open(menu);
+    }
+
+    void ShowTrackMenu(Track t)
+    {
+        int i = Session.Project.Tracks.IndexOf(t) + 1;
+        var menu = new ContextMenu();
+        Item(menu, Loc.T("ui.rename"), () =>
+        {
+            string? name = Ask("ui.trackTitle", "ui.trackPrompt", t.Name);
+            if (!string.IsNullOrEmpty(name) && name != t.Name) Apply(new JsonObject { ["op"] = "setTrack", ["track"] = t.Id, ["name"] = name });
+        });
+        if (i > 1) Item(menu, Loc.T("ui.moveUp"), () => Apply(new JsonObject { ["op"] = "moveTrack", ["track"] = t.Id, ["index"] = i - 1 }));
+        if (i < Session.Project.Tracks.Count) Item(menu, Loc.T("ui.moveDown"), () => Apply(new JsonObject { ["op"] = "moveTrack", ["track"] = t.Id, ["index"] = i + 1 }));
+        Item(menu, Loc.T("ui.deleteTrack"), () =>
+        {
+            if (MessageBox.Show(this, Loc.T("ui.deleteTrackConfirm", t.Name), Loc.T("app.name"), MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+                Apply(new JsonObject { ["op"] = "removeTrack", ["track"] = t.Id });
+        });
+        Open(menu);
+    }
+
+    // ---- 書き出し ----
 
     void ExportWav_Click(object sender, RoutedEventArgs e) =>
         Export(Loc.T("ui.fileWav") + "|*.wav", ".wav", path => WavWriter.Write(path, Synth.Render(Session.Project)));
@@ -297,10 +605,16 @@ public partial class MainWindow : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        if (TempoBox.IsKeyboardFocused) return;
+        if (Keyboard.FocusedElement is TextBox) return;
         bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         if (e.Key == Key.Space) { if (_player.IsPlaying) StopPlayback(); else Play(); e.Handled = true; }
         else if (ctrl && e.Key == Key.Z) { Try(() => Session.Undo()); e.Handled = true; }
         else if (ctrl && e.Key == Key.Y) { Try(() => Session.Redo()); e.Handled = true; }
+        else if (e.Key == Key.Home) { SetCursor(0); Reveal(0); e.Handled = true; }
+        else if (e.Key == Key.Delete && _view == "arrange" && Arrange.SelClipId is { } id)
+        {
+            Apply(new JsonObject { ["op"] = "removeClip", ["clip"] = id });
+            e.Handled = true;
+        }
     }
 }

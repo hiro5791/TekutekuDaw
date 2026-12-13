@@ -1,0 +1,485 @@
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Tekuteku.Daw;
+
+namespace Tekuteku.Daw.App;
+
+/// <summary>
+/// 時間軸のある画面（ピアノロール・編曲）の共通部分。上の帯（小節・マーカー・コード）のクリックを扱う。
+/// 曲の変更はすべて Session.Apply を通す（Claude のコマンドと同じ道）。
+/// </summary>
+public abstract class TimelineControl : FrameworkElement
+{
+    public Session? Session;
+    public string? SelChordId;
+    public abstract TimelineLayout TL { get; }
+
+    public event Action<double>? CursorRequested;
+    public event Action<double>? MarkerAddRequested;
+    public event Action<Marker>? MarkerMenuRequested;
+    public event Action<double, ChordEvent?>? ChordEditRequested;
+    public event Action<ChordEvent>? ChordMenuRequested;
+    public event Action<string>? Error;
+
+    protected Project? P => Session?.Project;
+
+    protected string? Apply(JsonObject op)
+    {
+        try { return Session!.Apply(op, "user"); }
+        catch (DawException ex) { Error?.Invoke(ex.Message); return null; }
+    }
+
+    /// <summary>上の帯でのクリックなら処理して true。</summary>
+    protected bool HeaderDown(MouseButtonEventArgs e)
+    {
+        var p = P;
+        if (p == null) return false;
+        var pt = e.GetPosition(this);
+        var L = TL;
+        double beat = Math.Max(0, L.BeatAt(pt.X));
+        if (L.InRuler(pt))
+        {
+            var m = TimelinePainter.MarkerAt(p, L, pt);
+            if (e.ChangedButton == MouseButton.Right) { if (m != null) MarkerMenuRequested?.Invoke(m); }
+            else if (e.ChangedButton == MouseButton.Left)
+            {
+                if (e.ClickCount == 2 && m == null) MarkerAddRequested?.Invoke(Math.Floor(beat));
+                else CursorRequested?.Invoke(m?.Start ?? Math.Round(beat));
+            }
+            e.Handled = true;
+            return true;
+        }
+        if (L.InChordLane(pt))
+        {
+            var ch = p.ChordAt(beat);
+            if (e.ChangedButton == MouseButton.Right) { if (ch != null) ChordMenuRequested?.Invoke(ch); }
+            else if (e.ChangedButton == MouseButton.Left) ChordEditRequested?.Invoke(ch?.Start ?? Math.Floor(beat), ch);
+            e.Handled = true;
+            return true;
+        }
+        return false;
+    }
+
+    protected void RaiseError(string message) => Error?.Invoke(message);
+}
+
+/// <summary>左端の鍵盤（ドラムのときは楽器名）。ピアノロールの縦スクロールに合わせて動く。</summary>
+public class KeysControl : FrameworkElement
+{
+    public RollLayout Layout = new();
+    protected override Size MeasureOverride(Size availableSize) => new(0, Layout.Height);
+    protected override void OnRender(DrawingContext dc) => PianoRollPainter.DrawKeys(dc, Layout, ActualWidth);
+}
+
+/// <summary>
+/// ピアノロール。クリックで音を置く、ドラッグで移動、右端をドラッグで長さ、右クリックで削除。
+/// ドラムのトラックでは、マス目をクリックするたびに音を置く・消すを切り替える。
+/// </summary>
+public class PianoRollControl : TimelineControl
+{
+    public RollLayout Layout = new();
+    public override TimelineLayout TL => Layout;
+    public string? TrackId;
+    public double NewNoteLength = 1, Grid = 0.25;
+    public bool ShowScale = true;
+
+    PlacedNote? _drag;
+    bool _resize, _moved;
+    double _grab, _newAbs, _newLen;
+    int _newPitch;
+
+    Track? Selected => P?.Tracks.FirstOrDefault(t => t.Id == TrackId);
+
+    public void Refresh()
+    {
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+
+    protected override Size MeasureOverride(Size availableSize) => new(Layout.Width, Layout.Height);
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (P == null) return;
+        PianoRollPainter.Draw(dc, P, Selected, Layout, ShowScale, Grid, SelChordId);
+        if (_drag != null && _moved)
+        {
+            var r = new Rect(Layout.X(_newAbs), Layout.Y(_newPitch), Math.Max(3, _newLen * Layout.PxPerBeat), Layout.RowH);
+            dc.DrawRoundedRectangle(null, Theme.SelectedEdge, r, 2, 2);
+        }
+    }
+
+    PlacedNote? Hit(Point pt)
+    {
+        var t = Selected;
+        if (t == null) return null;
+        double beat = Layout.BeatAt(pt.X);
+        int pitch = Layout.PitchAt(pt.Y);
+        foreach (var n in t.Placed().Reverse())
+            if (n.Pitch == pitch && beat >= n.Start && beat < n.End) return n;
+        return null;
+    }
+
+    double Floor(double beat) => Math.Floor(beat / Grid + 1e-9) * Grid;
+    double Round(double v) => Math.Round(v / Grid) * Grid;
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        if (HeaderDown(e)) return;
+        var t = Selected;
+        if (t == null) return;
+        var pt = e.GetPosition(this);
+        double beat = Layout.BeatAt(pt.X);
+        int pitch = Layout.PitchAt(pt.Y);
+        if (pitch < 0 || beat < 0) return;
+        var hit = Hit(pt);
+        if (e.ChangedButton == MouseButton.Right)
+        {
+            if (hit is { } r) Apply(new JsonObject { ["op"] = "removeNotes", ["track"] = t.Id, ["ids"] = new JsonArray(r.Note.Id) });
+            return;
+        }
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (hit is { } h)
+        {
+            if (Layout.Drum)
+            {
+                Apply(new JsonObject { ["op"] = "removeNotes", ["track"] = t.Id, ["ids"] = new JsonArray(h.Note.Id) });
+                return;
+            }
+            _drag = h; _moved = false;
+            _resize = pt.X > Layout.X(h.End) - 7;
+            _grab = beat - h.Start;
+            _newAbs = h.Start; _newLen = h.Length; _newPitch = h.Pitch;
+            CaptureMouse();
+            return;
+        }
+        Player.Preview(t.Instrument, pitch);
+        Apply(new JsonObject
+        {
+            ["op"] = "addNotes", ["track"] = t.Id,
+            ["notes"] = new JsonArray(new JsonObject { ["pitch"] = pitch, ["start"] = Floor(beat), ["length"] = Layout.Drum ? Grid : NewNoteLength }),
+        });
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        var pt = e.GetPosition(this);
+        if (_drag is not { } d)
+        {
+            var h = Hit(pt);
+            Cursor = h == null || Layout.Drum ? Cursors.Arrow : pt.X > Layout.X(h.Value.End) - 7 ? Cursors.SizeWE : Cursors.SizeAll;
+            return;
+        }
+        double beat = Layout.BeatAt(pt.X);
+        if (_resize) _newLen = Math.Max(Grid, Round(beat - d.Start));
+        else
+        {
+            _newAbs = Math.Max(0, Round(beat - _grab));
+            int pitch = Layout.PitchAt(pt.Y);
+            if (pitch >= 0 && pitch != _newPitch && Selected is { } t) Player.Preview(t.Instrument, pitch);
+            if (pitch >= 0) _newPitch = pitch;
+        }
+        _moved = true;
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || _drag is not { } d) return;
+        _drag = null;
+        ReleaseMouseCapture();
+        bool changed = Math.Abs(_newAbs - d.Start) > 1e-9 || Math.Abs(_newLen - d.Length) > 1e-9 || _newPitch != d.Pitch;
+        if (_moved && changed)
+        {
+            double repOffset = d.Start - (d.Clip.Start + d.Note.Start);   // ループの繰り返しをつかんだときのずれ
+            Apply(new JsonObject
+            {
+                ["op"] = "updateNote", ["id"] = d.Note.Id, ["pitch"] = _newPitch,
+                ["start"] = _newAbs - repOffset, ["length"] = _newLen,
+            });
+        }
+        else InvalidateVisual();
+    }
+}
+
+/// <summary>音の強さの欄。縦棒をドラッグして強さを変える。</summary>
+public class VelocityControl : FrameworkElement
+{
+    public Session? Session;
+    public RollLayout Layout = new();
+    public string? TrackId;
+    public event Action<string>? Error;
+    Dictionary<string, int>? _edit;
+
+    Track? Selected => Session?.Project.Tracks.FirstOrDefault(t => t.Id == TrackId);
+
+    protected override Size MeasureOverride(Size availableSize) =>
+        new(Layout.Width, double.IsInfinity(availableSize.Height) ? 64 : availableSize.Height);
+
+    double Usable => Math.Max(10, ActualHeight - 8);
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var p = Session?.Project;
+        if (p == null) return;
+        dc.DrawRectangle(Theme.RulerBg, null, new Rect(0, 0, Layout.Width, ActualHeight));
+        TimelinePainter.DrawLines(dc, p, Layout, 0, ActualHeight);
+        var t = Selected;
+        if (t == null) return;
+        foreach (var n in t.Sources())
+        {
+            int vel = _edit != null && _edit.TryGetValue(n.Note.Id, out int v) ? v : n.Velocity;
+            double h = Usable * vel / 127, x = Layout.X(n.Start), y = ActualHeight - 3 - h;
+            var br = n.Note.By == "claude" ? Theme.ClaudeNote : Theme.UserNote;
+            dc.DrawRectangle(br, null, new Rect(x, y, 2.5, h));
+            dc.DrawEllipse(br, null, new Point(x + 1.25, y), 3.5, 3.5);
+        }
+    }
+
+    void Paint(Point pt)
+    {
+        var t = Selected;
+        if (t == null) return;
+        int vel = (int)Math.Clamp(Math.Round((ActualHeight - 3 - pt.Y) / Usable * 127), 1, 127);
+        foreach (var n in t.Sources())
+            if (Math.Abs(Layout.X(n.Start) - pt.X) <= 5) (_edit ??= [])[n.Note.Id] = vel;
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        _edit = [];
+        CaptureMouse();
+        Paint(e.GetPosition(this));
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (_edit != null && e.LeftButton == MouseButtonState.Pressed) Paint(e.GetPosition(this));
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        ReleaseMouseCapture();
+        var edit = _edit;
+        _edit = null;
+        if (edit is { Count: > 0 } && Session != null)
+        {
+            var map = new JsonObject();
+            foreach (var (id, v) in edit) map[id] = v;
+            try { Session.Apply(new JsonObject { ["op"] = "setVelocities", ["velocities"] = map }, "user"); }
+            catch (DawException ex) { Error?.Invoke(ex.Message); }
+        }
+        InvalidateVisual();
+    }
+}
+
+/// <summary>
+/// 編曲画面。クリップをドラッグで移動（Ctrl を押しながらで複製、Shift で拍単位）、右端で長さ、
+/// ダブルクリックでピアノロールを開く。空いた所をダブルクリックで1小節のクリップを作る。
+/// </summary>
+public class ArrangeControl : TimelineControl
+{
+    public ArrangeLayout Layout = new();
+    public override TimelineLayout TL => Layout;
+    public string? SelClipId;
+
+    public event Action<Track, Clip>? ClipOpenRequested;
+    public event Action<Track, Clip, double>? ClipMenuRequested;
+    public event Action<Track?, Clip?>? ClipSelected;
+
+    Clip? _drag;
+    bool _resize, _moved, _copy;
+    double _grab, _newStart, _newLen;
+    int _newTrack;
+
+    public void Refresh()
+    {
+        if (P != null) Layout.TrackCount = P.Tracks.Count;
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+
+    protected override Size MeasureOverride(Size availableSize) => new(Layout.Width, Layout.Height);
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (P == null) return;
+        Rect? preview = null;
+        if (_drag != null && _moved)
+            preview = new Rect(Layout.X(_newStart) + 1, Layout.Y(_newTrack) + 3, Math.Max(4, _newLen * Layout.PxPerBeat - 2), Layout.TrackH - 6);
+        ArrangePainter.Draw(dc, P, Layout, SelClipId, preview);
+    }
+
+    (Track Track, int Index, Clip Clip)? Hit(Point pt)
+    {
+        var p = P!;
+        int i = Layout.TrackAt(pt.Y);
+        if (i < 0 || i >= p.Tracks.Count) return null;
+        double beat = Layout.BeatAt(pt.X);
+        var c = p.Tracks[i].Clips.LastOrDefault(c => beat >= c.Start && beat < c.End);
+        return c == null ? null : (p.Tracks[i], i, c);
+    }
+
+    double Snap(double beat, bool fine)
+    {
+        if (fine) return Math.Round(beat);
+        var b = P!.BarAt(Math.Max(0, beat));
+        return beat - b.Start < b.Length / 2 ? b.Start : b.End;
+    }
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        if (P == null || HeaderDown(e)) return;
+        var p = P;
+        var pt = e.GetPosition(this);
+        double beat = Math.Max(0, Layout.BeatAt(pt.X));
+        var hit = Hit(pt);
+        if (e.ChangedButton == MouseButton.Right)
+        {
+            if (hit is { } r)
+            {
+                SelClipId = r.Clip.Id;
+                ClipSelected?.Invoke(r.Track, r.Clip);
+                InvalidateVisual();
+                ClipMenuRequested?.Invoke(r.Track, r.Clip, Math.Round(beat));
+            }
+            return;
+        }
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (hit is { } h)
+        {
+            SelClipId = h.Clip.Id;
+            ClipSelected?.Invoke(h.Track, h.Clip);
+            if (e.ClickCount == 2) { ClipOpenRequested?.Invoke(h.Track, h.Clip); return; }
+            _drag = h.Clip; _moved = false;
+            _resize = pt.X > Layout.X(h.Clip.End) - 7;
+            _copy = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+            _grab = beat - h.Clip.Start;
+            _newStart = h.Clip.Start; _newLen = h.Clip.Length; _newTrack = h.Index;
+            CaptureMouse();
+            InvalidateVisual();
+            return;
+        }
+        SelClipId = null;
+        int ti = Layout.TrackAt(pt.Y);
+        ClipSelected?.Invoke(ti >= 0 && ti < p.Tracks.Count ? p.Tracks[ti] : null, null);
+        if (e.ClickCount == 2 && ti >= 0 && ti < p.Tracks.Count)
+        {
+            var bar = p.BarAt(beat);
+            Apply(new JsonObject { ["op"] = "addClip", ["track"] = p.Tracks[ti].Id, ["start"] = bar.Start, ["length"] = bar.Length });
+        }
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        var pt = e.GetPosition(this);
+        if (_drag == null)
+        {
+            var h = P == null ? null : Hit(pt);
+            Cursor = h == null ? Cursors.Arrow : pt.X > Layout.X(h.Value.Clip.End) - 7 ? Cursors.SizeWE : Cursors.SizeAll;
+            return;
+        }
+        bool fine = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        double beat = Layout.BeatAt(pt.X);
+        if (_resize) _newLen = Math.Max(fine ? 1 : P!.BarAt(_drag.Start).Length / 4, Snap(beat, fine) - _drag.Start);
+        else
+        {
+            _newStart = Math.Max(0, Snap(beat - _grab, fine));
+            _newTrack = Math.Clamp(Layout.TrackAt(pt.Y), 0, Math.Max(0, P!.Tracks.Count - 1));
+        }
+        _moved = true;
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || _drag == null) return;
+        var c = _drag;
+        _drag = null;
+        ReleaseMouseCapture();
+        var p = P!;
+        if (_moved)
+        {
+            string trackId = p.Tracks[_newTrack].Id;
+            if (_resize && Math.Abs(_newLen - c.Length) > 1e-9)
+                Apply(new JsonObject { ["op"] = "resizeClip", ["clip"] = c.Id, ["length"] = _newLen });
+            else if (!_resize && (Math.Abs(_newStart - c.Start) > 1e-9 || p.FindClip(c.Id).Track.Id != trackId))
+                Apply(new JsonObject { ["op"] = _copy ? "duplicateClip" : "moveClip", ["clip"] = c.Id, ["start"] = _newStart, ["track"] = trackId });
+        }
+        InvalidateVisual();
+    }
+}
+
+/// <summary>編曲画面の左の欄：トラック名・音色・ミュート（M）・ソロ（S）。</summary>
+public class TrackHeaderControl : FrameworkElement
+{
+    public Session? Session;
+    public ArrangeLayout Layout = new();
+    public string? SelTrackId;
+    public event Action<Track>? TrackSelected;
+    public event Action<Track>? TrackMenuRequested;
+    public event Action<string>? Error;
+
+    protected override Size MeasureOverride(Size availableSize) => new(0, Layout.Height);
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (Session != null) ArrangePainter.DrawTrackHeaders(dc, Session.Project, Layout, ActualWidth, SelTrackId);
+    }
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        var p = Session?.Project;
+        if (p == null) return;
+        var pt = e.GetPosition(this);
+        if (pt.Y < Layout.StickyTop + Layout.TopH) return;
+        int i = Layout.TrackAt(pt.Y);
+        if (i < 0 || i >= p.Tracks.Count) return;
+        var t = p.Tracks[i];
+        if (e.ChangedButton == MouseButton.Right) { TrackMenuRequested?.Invoke(t); return; }
+        if (e.ChangedButton != MouseButton.Left) return;
+        string? key = ArrangePainter.MuteRect(Layout, i, ActualWidth).Contains(pt) ? "mute"
+            : ArrangePainter.SoloRect(Layout, i, ActualWidth).Contains(pt) ? "solo" : null;
+        if (key != null)
+        {
+            bool now = key == "mute" ? t.Mute : t.Solo;
+            try { Session!.Apply(new JsonObject { ["op"] = "setTrack", ["track"] = t.Id, [key] = !now }, "user"); }
+            catch (DawException ex) { Error?.Invoke(ex.Message); }
+            return;
+        }
+        TrackSelected?.Invoke(t);
+    }
+}
+
+/// <summary>1行の文字を入れてもらう小さな窓。</summary>
+public static class InputDialog
+{
+    public static string? Show(Window owner, string title, string prompt, string initial)
+    {
+        var box = new TextBox { Text = initial, MinWidth = 280, Margin = new Thickness(0, 6, 0, 10), Padding = new Thickness(3) };
+        var ok = new Button { Content = Loc.T("ui.ok"), IsDefault = true, MinWidth = 80, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(8, 3, 8, 3) };
+        var cancel = new Button { Content = Loc.T("ui.cancel"), IsCancel = true, MinWidth = 80, Padding = new Thickness(8, 3, 8, 3) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var panel = new StackPanel { Margin = new Thickness(14) };
+        panel.Children.Add(new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 });
+        panel.Children.Add(box);
+        panel.Children.Add(buttons);
+        var w = new Window
+        {
+            Title = title, Owner = owner, Content = panel, SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+            FontFamily = owner.FontFamily, FontSize = owner.FontSize,
+            FlowDirection = Loc.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+        };
+        ok.Click += (_, _) => w.DialogResult = true;
+        w.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
+        return w.ShowDialog() == true ? box.Text.Trim() : null;
+    }
+}

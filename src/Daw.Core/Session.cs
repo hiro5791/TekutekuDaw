@@ -26,6 +26,7 @@ class HistoryFile
 public class Session
 {
     const int MaxHistory = 200;
+    const double Eps = 1e-6;
 
     public string FilePath { get; }
     public Project Project { get; private set; }
@@ -117,12 +118,32 @@ public class Session
         return Loc.T("op.redo", e.Text);
     }
 
+    // ---- 値の読み取り ----
+
+    static DawException Missing(string k) => new(Loc.T("err.missing", k));
+
+    /// <summary>位置を読む。数（拍）か「小節:拍」の文字列。</summary>
+    double? Pos(JsonObject o, string k)
+    {
+        if (o[k] is not JsonValue v) return null;
+        if (v.TryGetValue(out double d)) return d;
+        if (v.TryGetValue(out string? s) && s != null) return Project.ParsePos(s);
+        throw new DawException(Loc.T("err.position", v.ToJsonString()));
+    }
+
+    double NeedPos(JsonObject o, string k) => Pos(o, k) ?? throw Missing(k);
+
+    string P(double beat) => Project.FormatPos(beat);
+
+    // ---- 操作 ----
+
     string Execute(JsonObject o, string by)
     {
         var p = Project;
-        string kind = J.Str(o, "op") ?? throw new DawException(Loc.T("err.missing", "op"));
+        string kind = J.Str(o, "op") ?? throw Missing("op");
         switch (kind)
         {
+            // トラック
             case "addTrack":
             {
                 string name = J.Str(o, "name") ?? Loc.T("track.default", p.Tracks.Count + 1);
@@ -138,6 +159,14 @@ public class Session
                 p.Tracks.Remove(t);
                 return Loc.T("op.removeTrack", t.Name);
             }
+            case "moveTrack":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                int idx = Math.Clamp((int)(J.Num(o, "index") ?? throw Missing("index")), 1, p.Tracks.Count);
+                p.Tracks.Remove(t);
+                p.Tracks.Insert(idx - 1, t);
+                return Loc.T("op.moveTrack", t.Name, idx);
+            }
             case "setTrack":
             {
                 var t = p.FindTrack(J.Str(o, "track"));
@@ -151,18 +180,20 @@ public class Session
                 if (J.Num(o, "volume") is { } vol) { t.Volume = Math.Clamp(vol, 0, 1.5); changes.Add(Loc.T("chg.volume", Loc.N(t.Volume))); }
                 if (J.Num(o, "pan") is { } pan) { t.Pan = Math.Clamp(pan, -1, 1); changes.Add(Loc.T("chg.pan", Loc.N(t.Pan))); }
                 if (J.Bool(o, "mute") is { } mute) { t.Mute = mute; changes.Add(Loc.T(mute ? "chg.mute" : "chg.unmute")); }
+                if (J.Bool(o, "solo") is { } solo) { t.Solo = solo; changes.Add(Loc.T(solo ? "chg.solo" : "chg.unsolo")); }
                 if (changes.Count == 0) throw new DawException(Loc.T("err.noChanges"));
                 return Loc.T("op.setTrack", t.Name, string.Join(", ", changes));
             }
+
+            // 音
             case "addNotes":
             {
                 var t = p.FindTrack(J.Str(o, "track"));
-                if (o["notes"] is not JsonArray arr || arr.Count == 0) throw new DawException(Loc.T("err.missing", "notes"));
+                if (o["notes"] is not JsonArray arr || arr.Count == 0) throw Missing("notes");
                 foreach (var item in arr)
                 {
-                    if (item is not JsonObject n) throw new DawException(Loc.T("err.missing", "notes"));
-                    AddNote(t, Pitch.FromNode(n["pitch"]),
-                        J.Num(n, "start") ?? throw new DawException(Loc.T("err.missing", "start")),
+                    if (item is not JsonObject n) throw Missing("notes");
+                    PlaceNote(t, Pitch.FromNode(n["pitch"]), NeedPos(n, "start"),
                         J.Num(n, "length") ?? 1, (int)(J.Num(n, "velocity") ?? 100), by);
                 }
                 return Loc.T("op.addNotes", t.Name, arr.Count);
@@ -170,60 +201,434 @@ public class Session
             case "addChord":
             {
                 var t = p.FindTrack(J.Str(o, "track"));
-                string chord = J.Str(o, "chord") ?? throw new DawException(Loc.T("err.missing", "chord"));
-                double start = J.Num(o, "start") ?? 0, length = J.Num(o, "length") ?? 4;
+                string chord = J.Str(o, "chord") ?? throw Missing("chord");
+                double start = Pos(o, "start") ?? 0, length = J.Num(o, "length") ?? 4;
                 foreach (int pitch in Chords.Pitches(chord, (int)(J.Num(o, "octave") ?? 3)))
-                    AddNote(t, pitch, start, length, (int)(J.Num(o, "velocity") ?? 80), by);
-                return Loc.T("op.addChord", t.Name, chord, Loc.N(start));
+                    PlaceNote(t, pitch, start, length, (int)(J.Num(o, "velocity") ?? 80), by);
+                return Loc.T("op.addChord", t.Name, chord, P(start));
             }
             case "updateNote":
             {
-                var t = p.FindTrack(J.Str(o, "track"));
-                string id = J.Str(o, "id") ?? throw new DawException(Loc.T("err.missing", "id"));
-                var n = t.Notes.FirstOrDefault(x => x.Id == id) ?? throw new DawException(Loc.T("err.noteNotFound", id));
+                var (t, c, n) = p.FindNote(J.Str(o, "id"));
                 if (o["pitch"] != null) n.Pitch = Pitch.FromNode(o["pitch"]);
-                if (J.Num(o, "start") is { } s) n.Start = s;
                 if (J.Num(o, "length") is { } l) n.Length = l;
-                if (J.Num(o, "velocity") is { } v) n.Velocity = (int)v;
+                if (J.Num(o, "velocity") is { } v) n.Velocity = (int)Math.Round(v);
                 Validate(n);
-                Sort(t);
-                return Loc.T("op.updateNote", t.Name, Pitch.Name(n.Pitch), Loc.N(n.Start));
+                if (Pos(o, "start") is { } s) MoveNote(t, c, n, s);
+                var (_, c2, _) = p.FindNote(n.Id);
+                return Loc.T("op.updateNote", t.Name, Pitch.Name(n.Pitch), P(c2.Start + n.Start));
+            }
+            case "updateNotes":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                var sel = Select(t, o);
+                if (sel.Count == 0) throw new DawException(Loc.T("err.noMatch"));
+                var changes = new List<string>();
+                if (J.Num(o, "transpose") is { } tr)
+                {
+                    foreach (var (_, n, _) in sel) { n.Pitch += (int)Math.Round(tr); Validate(n); }
+                    changes.Add(Loc.T("chg.transpose", (tr > 0 ? "+" : "") + Loc.N(Math.Round(tr))));
+                }
+                if (J.Num(o, "velocity") is { } v)
+                {
+                    foreach (var (_, n, _) in sel) { n.Velocity = (int)Math.Round(v); Validate(n); }
+                    changes.Add(Loc.T("chg.velocity", Loc.N(Math.Round(v))));
+                }
+                if (J.Num(o, "length") is { } len)
+                {
+                    foreach (var (_, n, _) in sel) { n.Length = len; Validate(n); }
+                    changes.Add(Loc.T("chg.length", Loc.N(len)));
+                }
+                if (J.Num(o, "shift") is { } sh)
+                {
+                    foreach (var (c, n, abs) in sel) MoveNote(t, c, n, abs + sh);
+                    changes.Add(Loc.T("chg.shift", (sh > 0 ? "+" : "") + Loc.N(sh)));
+                }
+                if (changes.Count == 0) throw new DawException(Loc.T("err.noChanges"));
+                return Loc.T("op.updateNotes", t.Name, sel.Count, string.Join(", ", changes));
+            }
+            case "setVelocities":
+            {
+                if (o["velocities"] is not JsonObject map || map.Count == 0) throw Missing("velocities");
+                foreach (var (id, val) in map)
+                {
+                    var (_, _, n) = p.FindNote(id);
+                    n.Velocity = (int)Math.Round(J.ToNum(val, "velocity"));
+                    Validate(n);
+                }
+                return Loc.T("op.setVelocities", map.Count);
             }
             case "removeNotes":
             {
                 var t = p.FindTrack(J.Str(o, "track"));
-                int count;
-                if (o["ids"] is JsonArray ids)
-                {
-                    var set = ids.Select(x => x?.ToString()).ToHashSet();
-                    count = t.Notes.RemoveAll(n => set.Contains(n.Id));
-                }
-                else
-                {
-                    double from = J.Num(o, "from") ?? throw new DawException(Loc.T("err.idsOrRange"));
-                    double to = J.Num(o, "to") ?? double.MaxValue;
-                    count = t.Notes.RemoveAll(n => n.Start >= from && n.Start < to);
-                }
-                if (count == 0) throw new DawException(Loc.T("err.noMatch"));
-                return Loc.T("op.removeNotes", t.Name, count);
+                var sel = Select(t, o);
+                if (sel.Count == 0) throw new DawException(Loc.T("err.noMatch"));
+                foreach (var (c, n, _) in sel) c.Notes.Remove(n);
+                return Loc.T("op.removeNotes", t.Name, sel.Count);
             }
             case "clearTrack":
             {
                 var t = p.FindTrack(J.Str(o, "track"));
-                int count = t.Notes.Count;
-                t.Notes.Clear();
+                int count = t.Clips.Sum(c => c.Notes.Count);
+                t.Clips.Clear();
                 return Loc.T("op.clearTrack", t.Name, count);
             }
+            case "quantize":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                double grid = J.Num(o, "grid") ?? 0.25;
+                if (grid <= 0) throw new DawException(Loc.T("err.grid"));
+                double strength = Math.Clamp(J.Num(o, "strength") ?? 1, 0, 1);
+                bool ends = J.Bool(o, "ends") ?? false;
+                var sel = Select(t, o);
+                if (sel.Count == 0) throw new DawException(Loc.T("err.noMatch"));
+                foreach (var (c, n, abs) in sel)
+                {
+                    double ns = abs + (Math.Round(abs / grid) * grid - abs) * strength;
+                    if (ends)
+                    {
+                        double e = abs + n.Length, ne = e + (Math.Round(e / grid) * grid - e) * strength;
+                        n.Length = Math.Max(grid / 4, ne - ns);
+                    }
+                    MoveNote(t, c, n, Math.Max(0, ns));
+                }
+                return Loc.T("op.quantize", t.Name, sel.Count, Loc.N(grid));
+            }
+            case "drumPattern":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                double start = Pos(o, "start") ?? 0, step = J.Num(o, "step") ?? 0.25;
+                int repeat = Math.Max(1, (int)(J.Num(o, "repeat") ?? 1));
+                if (step <= 0) throw new DawException(Loc.T("err.grid"));
+                if (o["rows"] is not JsonObject rows || rows.Count == 0) throw Missing("rows");
+                var parsed = new List<(int pitch, string pattern)>();
+                foreach (var (key, val) in rows)
+                {
+                    string pat = new([.. (val?.ToString() ?? "").Where(ch => ch is not (' ' or '|'))]);
+                    if (pat.Length == 0 || pat.Any(ch => ch is not ('x' or 'X' or 'o' or '.' or '-' or '_')))
+                        throw new DawException(Loc.T("err.drumPattern", val?.ToString() ?? ""));
+                    parsed.Add((Drums.Parse(key), pat));
+                }
+                double span = parsed.Max(r => r.pattern.Length) * step;
+                double end = start + span * repeat;
+                if (!(J.Bool(o, "keep") ?? false))
+                    foreach (var (pitch, _) in parsed) RemoveWhere(t, start, end, n => n.Pitch == pitch);
+                int added = 0;
+                for (int r = 0; r < repeat; r++)
+                    foreach (var (pitch, pat) in parsed)
+                        for (int i = 0; i < pat.Length; i++)
+                        {
+                            int vel = pat[i] switch { 'X' => 120, 'x' => 100, 'o' => 60, _ => 0 };
+                            if (vel == 0) continue;
+                            double abs = start + r * span + i * step;
+                            if (t.Placed().Any(n => n.Pitch == pitch && Math.Abs(n.Start - abs) < Eps)) continue;
+                            PlaceNote(t, pitch, abs, step, vel, by);
+                            added++;
+                        }
+                return Loc.T("op.drumPattern", t.Name, added, P(start));
+            }
+
+            // クリップ
+            case "addClip":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                double start = NeedPos(o, "start");
+                double len = J.Num(o, "length") ?? p.BarAt(start).Length;
+                var c = new Clip { Id = p.NewId("c"), Name = J.Str(o, "name") ?? "", Start = start, Length = len };
+                ValidateClip(c);
+                CheckOverlap(t, c);
+                t.Clips.Add(c);
+                SortClips(t);
+                return Loc.T("op.addClip", t.Name, P(start), Loc.N(len));
+            }
+            case "moveClip":
+            {
+                var (t, c) = p.FindClip(J.Str(o, "clip"));
+                var dest = o["track"] != null ? p.FindTrack(J.Str(o, "track")) : t;
+                c.Start = Pos(o, "start") ?? c.Start;
+                ValidateClip(c);
+                t.Clips.Remove(c);
+                CheckOverlap(dest, c);
+                dest.Clips.Add(c);
+                SortClips(dest);
+                return Loc.T("op.moveClip", c.Id, dest.Name, P(c.Start));
+            }
+            case "resizeClip":
+            {
+                var (t, c) = p.FindClip(J.Str(o, "clip"));
+                c.Length = J.Num(o, "length") ?? throw Missing("length");
+                ValidateClip(c);
+                CheckOverlap(t, c);
+                return Loc.T("op.resizeClip", c.Id, Loc.N(c.Length));
+            }
+            case "duplicateClip":
+            {
+                var (t, c) = p.FindClip(J.Str(o, "clip"));
+                var dest = o["track"] != null ? p.FindTrack(J.Str(o, "track")) : t;
+                int count = Math.Max(1, (int)(J.Num(o, "count") ?? 1));
+                double at = Pos(o, "start") ?? c.End;
+                for (int k = 0; k < count; k++)
+                {
+                    var copy = CloneClip(c);
+                    copy.Start = at + k * c.Length;
+                    ValidateClip(copy);
+                    CheckOverlap(dest, copy);
+                    dest.Clips.Add(copy);
+                }
+                SortClips(dest);
+                return Loc.T("op.duplicateClip", c.Id, count, P(at));
+            }
+            case "splitClip":
+            {
+                var (t, c) = p.FindClip(J.Str(o, "clip"));
+                double at = NeedPos(o, "at");
+                if (at <= c.Start + Eps || at >= c.End - Eps) throw new DawException(Loc.T("err.splitOutside", P(at)));
+                Materialize(c);
+                double cut = at - c.Start;
+                var right = new Clip { Id = p.NewId("c"), Name = c.Name, Start = at, Length = c.End - at };
+                foreach (var n in c.Notes.Where(n => n.Start >= cut - Eps).ToList())
+                {
+                    c.Notes.Remove(n);
+                    n.Start -= cut;
+                    right.Notes.Add(n);
+                }
+                c.Length = cut;
+                t.Clips.Add(right);
+                SortClips(t);
+                return Loc.T("op.splitClip", c.Id, P(at));
+            }
+            case "removeClip":
+            {
+                var (t, c) = p.FindClip(J.Str(o, "clip"));
+                t.Clips.Remove(c);
+                return Loc.T("op.removeClip", c.Id, t.Name);
+            }
+            case "setClip":
+            {
+                var (t, c) = p.FindClip(J.Str(o, "clip"));
+                var changes = new List<string>();
+                if (J.Str(o, "name") is { } name) { c.Name = name; changes.Add(Loc.T("chg.name", name)); }
+                if (J.Num(o, "loop") is { } lp)
+                {
+                    if (lp <= 0) { Materialize(c); changes.Add(Loc.T("chg.loopOff")); }
+                    else { c.Loop = lp; changes.Add(Loc.T("chg.loop", Loc.N(lp))); }
+                }
+                if (J.Num(o, "repeat") is { } rep)
+                {
+                    if (rep < 1) throw new DawException(Loc.T("err.repeat"));
+                    if (c.Loop <= 0) c.Loop = c.Length;
+                    c.Length = c.Loop * Math.Round(rep);
+                    changes.Add(Loc.T("chg.repeat", Loc.N(Math.Round(rep))));
+                }
+                if (J.Num(o, "length") is { } len) { c.Length = len; changes.Add(Loc.T("chg.length", Loc.N(len))); }
+                if (changes.Count == 0) throw new DawException(Loc.T("err.noChanges"));
+                ValidateClip(c);
+                CheckOverlap(t, c);
+                return Loc.T("op.setClip", c.Id, string.Join(", ", changes));
+            }
+
+            // 範囲
+            case "copyRange":
+            {
+                double from = NeedPos(o, "from"), to = NeedPos(o, "to"), dest = NeedPos(o, "dest");
+                if (to <= from + Eps) throw new DawException(Loc.T("err.range"));
+                if (dest < 0) throw new DawException(Loc.T("err.startRange"));
+                var tracks = o["track"] != null ? [p.FindTrack(J.Str(o, "track"))] : p.Tracks.ToList();
+                int count = 0;
+                foreach (var t in tracks)
+                {
+                    var src = t.Placed().Where(n => n.Start >= from - Eps && n.Start < to - Eps).ToList();
+                    if (src.Count == 0) continue;
+                    double dEnd = dest + (to - from);
+                    if (!t.Clips.Any(c => c.Start < dEnd - Eps && dest < c.End - Eps))
+                    {
+                        t.Clips.Add(new Clip { Id = p.NewId("c"), Start = dest, Length = to - from });
+                        SortClips(t);
+                    }
+                    foreach (var n in src)
+                    {
+                        PlaceNote(t, n.Pitch, dest + n.Start - from, n.Length, n.Velocity, n.Note.By);
+                        count++;
+                    }
+                }
+                if (o["track"] == null)
+                    foreach (var ch in p.Chords.Where(c => c.Start >= from - Eps && c.Start < to - Eps).ToList())
+                        SetChord(dest + ch.Start - from, Math.Min(ch.Length, to - ch.Start), ch.Name);
+                return Loc.T("op.copyRange", P(from), P(to), P(dest), count);
+            }
+            case "clearRange":
+            {
+                double from = NeedPos(o, "from"), to = NeedPos(o, "to");
+                if (to <= from + Eps) throw new DawException(Loc.T("err.range"));
+                var tracks = o["track"] != null ? [p.FindTrack(J.Str(o, "track"))] : p.Tracks.ToList();
+                int count = 0;
+                foreach (var t in tracks)
+                {
+                    count += RemoveWhere(t, from, to, _ => true);
+                    t.Clips.RemoveAll(c => c.Notes.Count == 0 && c.Start >= from - Eps && c.End <= to + Eps);
+                }
+                if (o["track"] == null) p.Chords.RemoveAll(c => c.Start >= from - Eps && c.Start < to - Eps);
+                return Loc.T("op.clearRange", P(from), P(to), count);
+            }
+
+            // マーカー
+            case "addMarker":
+            {
+                string name = J.Str(o, "name") ?? throw Missing("name");
+                if (p.Markers.Any(m => m.Name == name)) throw new DawException(Loc.T("err.markerExists", name));
+                double start = NeedPos(o, "start");
+                if (start < 0) throw new DawException(Loc.T("err.startRange"));
+                p.Markers.Add(new Marker { Id = p.NewId("m"), Name = name, Start = start });
+                p.Markers.Sort((a, b) => a.Start.CompareTo(b.Start));
+                return Loc.T("op.addMarker", name, P(start));
+            }
+            case "setMarker":
+            {
+                var m = p.FindMarker(J.Str(o, "marker"));
+                var changes = new List<string>();
+                if (J.Str(o, "name") is { } name)
+                {
+                    if (p.Markers.Any(x => x != m && x.Name == name)) throw new DawException(Loc.T("err.markerExists", name));
+                    m.Name = name; changes.Add(Loc.T("chg.name", name));
+                }
+                if (Pos(o, "start") is { } s)
+                {
+                    if (s < 0) throw new DawException(Loc.T("err.startRange"));
+                    m.Start = s; changes.Add(Loc.T("chg.position", P(s)));
+                }
+                if (changes.Count == 0) throw new DawException(Loc.T("err.noChanges"));
+                p.Markers.Sort((a, b) => a.Start.CompareTo(b.Start));
+                return Loc.T("op.setMarker", m.Name, string.Join(", ", changes));
+            }
+            case "removeMarker":
+            {
+                var m = p.FindMarker(J.Str(o, "marker"));
+                p.Markers.Remove(m);
+                return Loc.T("op.removeMarker", m.Name);
+            }
+
+            // コードトラック
+            case "setChord":
+            {
+                string name = J.Str(o, "chord") ?? throw Missing("chord");
+                Chords.Pitches(name);
+                double start = NeedPos(o, "start");
+                double len = J.Num(o, "length") ?? p.BarAt(start).End - start;
+                SetChord(start, len, name);
+                return Loc.T("op.setChord", name, P(start));
+            }
+            case "setChords":
+            {
+                if (o["chords"] is not JsonArray names || names.Count == 0) throw Missing("chords");
+                double start = Pos(o, "start") ?? 0, pos = start;
+                double? each = J.Num(o, "each");
+                foreach (var nd in names)
+                {
+                    string name = nd?.ToString() ?? "";
+                    double len = each ?? p.BarAt(pos).End - pos;
+                    if (name is not ("-" or "")) { Chords.Pitches(name); SetChord(pos, len, name); }
+                    pos += len;
+                }
+                return Loc.T("op.setChords", string.Join(" ", names.Select(n => n?.ToString())), P(start));
+            }
+            case "removeChord":
+            {
+                double at = NeedPos(o, "at");
+                var ch = p.ChordAt(at) ?? throw new DawException(Loc.T("err.noChordAt", P(at)));
+                p.Chords.Remove(ch);
+                return Loc.T("op.removeChord", ch.Name, P(ch.Start));
+            }
+            case "chordsToTrack":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                string style = J.Str(o, "style") ?? "block";
+                if (!Chords.Styles.Contains(style)) throw new DawException(Loc.T("err.style", style, string.Join(" ", Chords.Styles)));
+                int octave = (int)(J.Num(o, "octave") ?? (style.StartsWith("bass") ? 2 : 3));
+                int vel = (int)(J.Num(o, "velocity") ?? 80);
+                double from = Pos(o, "from") ?? 0, to = Pos(o, "to") ?? double.MaxValue;
+                var list = p.Chords.Where(c => c.Start >= from - Eps && c.Start < to - Eps).ToList();
+                if (list.Count == 0) throw new DawException(Loc.T("err.noChords"));
+                if (J.Bool(o, "replace") ?? false)
+                    foreach (var ch in list) RemoveWhere(t, ch.Start, ch.End, _ => true);
+                int before = t.Clips.Sum(c => c.Notes.Count);
+                foreach (var ch in list)
+                {
+                    var ps = Chords.Pitches(ch.Name, octave);
+                    switch (style)
+                    {
+                        case "block":
+                            foreach (int pt in ps) PlaceNote(t, pt, ch.Start, ch.Length, vel, by);
+                            break;
+                        case "beat":
+                            for (double b = ch.Start; b < ch.End - Eps; b += 1)
+                                foreach (int pt in ps) PlaceNote(t, pt, b, Math.Min(1, ch.End - b), vel, by);
+                            break;
+                        case "arp":
+                        {
+                            int i = 0;
+                            for (double b = ch.Start; b < ch.End - Eps; b += 0.5, i++)
+                                PlaceNote(t, ps[i % ps.Count], b, Math.Min(0.5, ch.End - b), vel, by);
+                            break;
+                        }
+                        case "bass":
+                            PlaceNote(t, ps[0], ch.Start, ch.Length, vel, by);
+                            break;
+                        case "bass8":
+                            for (double b = ch.Start; b < ch.End - Eps; b += 0.5)
+                                PlaceNote(t, ps[0], b, Math.Min(0.5, ch.End - b), vel, by);
+                            break;
+                    }
+                }
+                return Loc.T("op.chordsToTrack", t.Name, t.Clips.Sum(c => c.Notes.Count) - before, Loc.T("style." + style));
+            }
+
+            // 曲全体
             case "setTempo":
             {
-                double bpm = J.Num(o, "bpm") ?? throw new DawException(Loc.T("err.missing", "bpm"));
+                double bpm = J.Num(o, "bpm") ?? throw Missing("bpm");
                 if (bpm is < 20 or > 400) throw new DawException(Loc.T("err.tempoRange"));
-                p.Bpm = bpm;
-                return Loc.T("op.setTempo", Loc.N(bpm));
+                double at = Pos(o, "at") ?? 0;
+                if (at <= Eps) { p.Bpm = bpm; return Loc.T("op.setTempo", Loc.N(bpm)); }
+                p.Tempos.RemoveAll(x => Math.Abs(x.Beat - at) < Eps);
+                p.Tempos.Add(new TempoChange { Beat = at, Bpm = bpm });
+                p.Tempos.Sort((a, b) => a.Beat.CompareTo(b.Beat));
+                return Loc.T("op.setTempoAt", Loc.N(bpm), P(at));
+            }
+            case "removeTempo":
+            {
+                double at = NeedPos(o, "at");
+                if (p.Tempos.RemoveAll(x => Math.Abs(x.Beat - at) < Eps) == 0) throw new DawException(Loc.T("err.noTempoAt", P(at)));
+                return Loc.T("op.removeTempo", P(at));
+            }
+            case "setTimeSig":
+            {
+                int bar = (int)(J.Num(o, "bar") ?? 1);
+                int num = (int)(J.Num(o, "num") ?? throw Missing("num")), den = (int)(J.Num(o, "den") ?? throw Missing("den"));
+                if (num is < 1 or > 32 || den is not (1 or 2 or 4 or 8 or 16 or 32)) throw new DawException(Loc.T("err.timeSig", $"{num}/{den}"));
+                if (bar < 1) throw new DawException(Loc.T("err.barRange"));
+                if (bar == 1) p.TimeSig = [num, den];
+                else
+                {
+                    p.TimeSigs.RemoveAll(x => x.Bar == bar);
+                    p.TimeSigs.Add(new TimeSigChange { Bar = bar, Num = num, Den = den });
+                    p.TimeSigs.Sort((a, b) => a.Bar.CompareTo(b.Bar));
+                }
+                return Loc.T("op.setTimeSig", num, den, bar);
+            }
+            case "removeTimeSig":
+            {
+                int bar = (int)(J.Num(o, "bar") ?? throw Missing("bar"));
+                if (p.TimeSigs.RemoveAll(x => x.Bar == bar) == 0) throw new DawException(Loc.T("err.noTimeSigAt", bar));
+                return Loc.T("op.removeTimeSig", bar);
+            }
+            case "setKey":
+            {
+                p.Key = Scales.Normalize(J.Str(o, "key") ?? throw Missing("key"));
+                return Loc.T("op.setKey", p.Key);
             }
             case "setTitle":
             {
-                p.Title = J.Str(o, "title") ?? throw new DawException(Loc.T("err.missing", "title"));
+                p.Title = J.Str(o, "title") ?? throw Missing("title");
                 return Loc.T("op.setTitle", p.Title);
             }
             default:
@@ -231,27 +636,173 @@ public class Session
         }
     }
 
+    // ---- 下請け ----
+
     static void CheckInstrument(string inst)
     {
         if (!Synth.Instruments.Contains(inst))
             throw new DawException(Loc.T("err.instrument", inst, string.Join(", ", Synth.Instruments)));
     }
 
-    void AddNote(Track t, int pitch, double start, double length, int velocity, string by)
-    {
-        var n = new Note { Id = Project.NewId("n"), Pitch = pitch, Start = start, Length = length, Velocity = velocity, By = by };
-        Validate(n);
-        t.Notes.Add(n);
-        Sort(t);
-    }
-
     static void Validate(Note n)
     {
         if (n.Pitch is < 0 or > 127) throw new DawException(Loc.T("err.pitchRange"));
-        if (n.Start < 0) throw new DawException(Loc.T("err.startRange"));
         if (n.Length <= 0) throw new DawException(Loc.T("err.lengthRange"));
         if (n.Velocity is < 1 or > 127) throw new DawException(Loc.T("err.velocityRange"));
     }
 
-    static void Sort(Track t) => t.Notes = [.. t.Notes.OrderBy(n => n.Start).ThenBy(n => n.Pitch)];
+    static void ValidateClip(Clip c)
+    {
+        if (c.Start < -Eps) throw new DawException(Loc.T("err.startRange"));
+        if (c.Length <= Eps) throw new DawException(Loc.T("err.lengthRange"));
+        c.Start = Math.Max(0, c.Start);
+    }
+
+    static void CheckOverlap(Track t, Clip c)
+    {
+        if (t.Clips.Any(x => x != c && c.Start < x.End - Eps && x.Start < c.End - Eps))
+            throw new DawException(Loc.T("err.clipOverlap", t.Name));
+    }
+
+    static void SortClips(Track t) => t.Clips.Sort((a, b) => a.Start.CompareTo(b.Start));
+    static void SortNotes(Clip c) => c.Notes = [.. c.Notes.OrderBy(n => n.Start).ThenBy(n => n.Pitch)];
+
+    static double RelIn(Clip c, double abs)
+    {
+        double rel = abs - c.Start;
+        if (c.Loop > 0) rel %= c.Loop;
+        return Math.Max(0, rel);
+    }
+
+    /// <summary>その位置に音を入れるクリップを探す。無ければ作り、足りなければ延ばす。</summary>
+    Clip ClipFor(Track t, double abs, double length)
+    {
+        var p = Project;
+        var c = t.Clips.LastOrDefault(x => abs >= x.Start - Eps && abs < x.End - Eps);
+        if (c == null)
+        {
+            var prev = t.Clips.Where(x => x.End <= abs + Eps).OrderBy(x => x.End).LastOrDefault();
+            double barStart = p.FloorBar(abs);
+            if (prev != null && prev.Loop <= 0 && prev.End >= barStart - Eps) c = prev;   // 直前のクリップを延ばす
+            else
+            {
+                c = new Clip { Id = p.NewId("c"), Start = Math.Max(barStart, prev?.End ?? 0), Length = 0 };
+                t.Clips.Add(c);
+            }
+        }
+        else if (c.Loop > 0 || abs + length <= c.End + Eps) return c;
+
+        double end = p.CeilBar(abs + Math.Max(length, Eps));
+        var next = t.Clips.Where(x => x != c && x.Start > abs - Eps).OrderBy(x => x.Start).FirstOrDefault();
+        if (next != null) end = Math.Min(end, next.Start);
+        c.Length = Math.Max(c.Length, end - c.Start);
+        SortClips(t);
+        return c;
+    }
+
+    Note PlaceNote(Track t, int pitch, double abs, double length, int vel, string by)
+    {
+        if (abs < -Eps) throw new DawException(Loc.T("err.startRange"));
+        abs = Math.Max(0, abs);
+        var n = new Note { Id = Project.NewId("n"), Pitch = pitch, Length = length, Velocity = vel, By = by };
+        Validate(n);
+        var c = ClipFor(t, abs, length);
+        n.Start = RelIn(c, abs);
+        c.Notes.Add(n);
+        SortNotes(c);
+        return n;
+    }
+
+    /// <summary>音を曲の中の別の位置へ動かす。クリップの外へ出たら、そこのクリップへ移す。</summary>
+    void MoveNote(Track t, Clip c, Note n, double abs)
+    {
+        if (abs < -Eps) throw new DawException(Loc.T("err.startRange"));
+        abs = Math.Max(0, abs);
+        double rel = abs - c.Start;
+        if (rel >= -Eps && rel < c.SourceLength - Eps)
+        {
+            n.Start = Math.Max(0, rel);
+            SortNotes(c);
+            return;
+        }
+        c.Notes.Remove(n);
+        var target = ClipFor(t, abs, n.Length);
+        n.Start = RelIn(target, abs);
+        target.Notes.Add(n);
+        SortNotes(target);
+    }
+
+    /// <summary>ループを実際の音に置き換える（ループを外しても聞こえ方が変わらない）。</summary>
+    void Materialize(Clip c)
+    {
+        if (c.Loop <= 0) return;
+        var notes = new List<Note>();
+        foreach (var (n, rel, len, ghost) in c.Expand())
+        {
+            if (!ghost) { n.Start = rel; notes.Add(n); continue; }
+            notes.Add(new Note { Id = Project.NewId("n"), Pitch = n.Pitch, Start = rel, Length = len, Velocity = n.Velocity, By = n.By });
+        }
+        c.Notes = [.. notes.OrderBy(n => n.Start).ThenBy(n => n.Pitch)];
+        c.Loop = 0;
+    }
+
+    int RemoveWhere(Track t, double from, double to, Func<Note, bool> pred)
+    {
+        foreach (var c in t.Clips.Where(c => c.Loop > 0 && c.Start < to - Eps && from < c.End - Eps)) Materialize(c);
+        int count = 0;
+        foreach (var c in t.Clips)
+            count += c.Notes.RemoveAll(n => c.Start + n.Start >= from - Eps && c.Start + n.Start < to - Eps && pred(n));
+        return count;
+    }
+
+    Clip CloneClip(Clip c) => new()
+    {
+        Id = Project.NewId("c"), Name = c.Name, Start = c.Start, Length = c.Length, Loop = c.Loop,
+        Notes = [.. c.Notes.Select(n => new Note { Id = Project.NewId("n"), Pitch = n.Pitch, Start = n.Start, Length = n.Length, Velocity = n.Velocity, By = n.By })],
+    };
+
+    /// <summary>ids、または from・to（と pitch）で音を選ぶ。ループの繰り返しは含めない。</summary>
+    List<(Clip Clip, Note Note, double Abs)> Select(Track t, JsonObject o)
+    {
+        IEnumerable<PlacedNote> src = t.Sources();
+        if (o["ids"] is JsonArray ids)
+        {
+            var set = ids.Select(x => x?.ToString()).ToHashSet();
+            src = src.Where(n => set.Contains(n.Note.Id));
+        }
+        else
+        {
+            double from = Pos(o, "from") ?? 0, to = Pos(o, "to") ?? double.MaxValue;
+            src = src.Where(n => n.Start >= from - Eps && n.Start < to - Eps);
+        }
+        if (o["pitch"] != null)
+        {
+            int pitch = Pitch.FromNode(o["pitch"]);
+            src = src.Where(n => n.Pitch == pitch);
+        }
+        return [.. src.Select(n => (n.Clip, n.Note, n.Start))];
+    }
+
+    /// <summary>コードトラックにコードを置く。重なるコードは削るか消す。</summary>
+    void SetChord(double start, double len, string name)
+    {
+        if (start < -Eps) throw new DawException(Loc.T("err.startRange"));
+        if (len <= Eps) throw new DawException(Loc.T("err.lengthRange"));
+        double end = start + len;
+        var p = Project;
+        foreach (var ch in p.Chords.ToList())
+        {
+            if (ch.End <= start + Eps || ch.Start >= end - Eps) continue;
+            if (ch.Start >= start - Eps && ch.End <= end + Eps) p.Chords.Remove(ch);
+            else if (ch.Start < start)
+            {
+                if (ch.End > end + Eps)   // 新しいコードが真ん中に入る：後ろを分ける
+                    p.Chords.Add(new ChordEvent { Id = p.NewId("k"), Name = ch.Name, Start = end, Length = ch.End - end });
+                ch.Length = start - ch.Start;
+            }
+            else { ch.Length = ch.End - end; ch.Start = end; }
+        }
+        p.Chords.Add(new ChordEvent { Id = p.NewId("k"), Name = name, Start = Math.Max(0, start), Length = len });
+        p.Chords.Sort((a, b) => a.Start.CompareTo(b.Start));
+    }
 }

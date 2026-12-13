@@ -22,24 +22,48 @@ public static class MidiWriter
 {
     const int Ppq = 480;
 
-    /// <summary>標準 MIDI ファイル（フォーマット1）を書く。</summary>
+    static int Tick(double beat) => (int)Math.Round(beat * Ppq);
+
+    /// <summary>標準 MIDI ファイル（フォーマット1）を書く。テンポ・拍子・マーカーの変化も入れる。</summary>
     public static void Write(string path, Project p)
     {
         var chunks = new List<byte[]>();
 
-        var meta = new MemoryStream();
-        Meta(meta, 0, 0x03, Encoding.UTF8.GetBytes(p.Title));
-        int us = (int)Math.Round(60_000_000 / p.Bpm);
-        Meta(meta, 0, 0x51, [(byte)(us >> 16), (byte)(us >> 8), (byte)us]);
-        Meta(meta, 0, 0x58, [(byte)p.TimeSig[0], (byte)Math.Log2(p.TimeSig[1]), 24, 8]);
-        Meta(meta, 0, 0x2F, []);
-        chunks.Add(meta.ToArray());
+        // 1本目：曲名・テンポ・拍子・マーカー
+        var meta = new List<(int tick, int order, byte type, byte[] data)>
+        {
+            (0, 0, 0x03, Encoding.UTF8.GetBytes(p.Title)),
+        };
+        void AddTempo(double beat, double bpm)
+        {
+            int us = (int)Math.Round(60_000_000 / bpm);
+            meta.Add((Tick(beat), 1, 0x51, [(byte)(us >> 16), (byte)(us >> 8), (byte)us]));
+        }
+        AddTempo(0, p.Bpm);
+        foreach (var t in p.Tempos) AddTempo(t.Beat, t.Bpm);
+        int prevNum = 0, prevDen = 0;
+        foreach (var b in p.Bars(Math.Max(p.LengthBeats, p.NotesEnd)))
+        {
+            if (b.Num == prevNum && b.Den == prevDen) continue;
+            meta.Add((Tick(b.Start), 1, 0x58, [(byte)b.Num, (byte)Math.Log2(b.Den), 24, 8]));
+            prevNum = b.Num; prevDen = b.Den;
+        }
+        foreach (var m in p.Markers) meta.Add((Tick(m.Start), 2, 0x06, Encoding.UTF8.GetBytes(m.Name)));
+        var ms0 = new MemoryStream();
+        int last0 = 0;
+        foreach (var (tick, _, type, data) in meta.OrderBy(x => x.tick).ThenBy(x => x.order))
+        {
+            Meta(ms0, tick - last0, type, data);
+            last0 = tick;
+        }
+        Meta(ms0, 0, 0x2F, []);
+        chunks.Add(ms0.ToArray());
 
         int nextCh = 0;
         foreach (var t in p.Tracks)
         {
             int ch;
-            if (t.Instrument == "drums") ch = 9;
+            if (t.IsDrums) ch = 9;
             else { ch = nextCh % 16; if (ch == 9) ch = ++nextCh % 16; nextCh++; }
 
             var ms = new MemoryStream();
@@ -51,9 +75,9 @@ public static class MidiWriter
             }
             // (時刻, 0=オフ 1=オン, 高さ, 強さ)。同じ時刻ではオフを先に出す
             var ev = new List<(int tick, int on, int pitch, int vel)>();
-            foreach (var n in t.Notes)
+            foreach (var n in t.Placed())
             {
-                int s = (int)Math.Round(n.Start * Ppq), e = Math.Max(s + 1, (int)Math.Round(n.End * Ppq));
+                int s = Tick(n.Start), e = Math.Max(s + 1, Tick(n.End));
                 ev.Add((s, 1, n.Pitch, n.Velocity));
                 ev.Add((e, 0, n.Pitch, 0));
             }

@@ -6,138 +6,47 @@ using System.Windows.Media.Imaging;
 
 namespace Tekuteku.Daw;
 
-public class RollLayout
+/// <summary>色と文字。画面と画像の書き出しで同じものを使う。</summary>
+public static class Theme
 {
-    public double PxPerBeat = 40, RowH = 14, KeysW = 0, HeaderH = 0, Beats = 64;
-    public int PitchLo = 24, PitchHi = 108;   // 両端を含む
-    public double Width => KeysW + Beats * PxPerBeat;
-    public double Height => HeaderH + (PitchHi - PitchLo + 1) * RowH;
-    public double X(double beat) => KeysW + beat * PxPerBeat;
-    public double Y(int pitch) => HeaderH + (PitchHi - pitch) * RowH;
-    public double BeatAt(double x) => (x - KeysW) / PxPerBeat;
-    public int PitchAt(double y) => PitchHi - (int)Math.Floor((y - HeaderH) / RowH);
-}
-
-/// <summary>ピアノロールの絵。画面と PNG の書き出しで同じものを使う。</summary>
-public static class PianoRollPainter
-{
-    static SolidColorBrush B(string hex)
+    public static SolidColorBrush B(string hex)
     {
         var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
         b.Freeze();
         return b;
     }
 
-    static Pen P(string hex, double w = 1)
+    public static Pen P(string hex, double w = 1)
     {
         var p = new Pen(B(hex), w);
         p.Freeze();
         return p;
     }
 
-    static readonly Typeface Face = new("Yu Gothic UI");
-    static readonly Brush White = B("#FFFFFF"), BlackRow = B("#EEF1F5"), Text = B("#333A44"), TextLight = B("#FFFFFF");
-    static readonly Brush UserNote = B("#3B82F6"), ClaudeNote = B("#F97316"), OtherNote = B("#C3C9D2");
-    static readonly Pen BeatLine = P("#E1E5EA"), BarLine = P("#9AA3AF"), OctaveLine = P("#C9CFD8"), NoteEdge = P("#1F2937", 0.8);
+    public static readonly Typeface Face = new("Yu Gothic UI");
+    public static readonly Typeface Bold = new(new FontFamily("Yu Gothic UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    public static readonly Brush White = B("#FFFFFF"), Text = B("#333A44"), TextSub = B("#6B7280"), TextLight = B("#FFFFFF");
+    public static readonly Brush UserNote = B("#3B82F6"), ClaudeNote = B("#F97316"), OtherNote = B("#C3C9D2");
+    public static readonly Brush UserGhost = B("#A9C8FB"), ClaudeGhost = B("#FBC195");
+    public static readonly Brush RowShade = B("#EEF1F5"), OutOfScale = B("#E6E9ED"), RootRow = B("#E3EEFF");
+    public static readonly Brush RulerBg = B("#F7F8FA"), ChordLaneBg = B("#FBFAF6"), ChordFill = B("#EDE9FE"), MarkerFill = B("#FDE68A");
+    public static readonly Brush ClipTint = B("#143B82F6"), Selected = B("#1F2937");
+    public static readonly Pen BeatLine = P("#E1E5EA"), SubLine = P("#F0F2F5"), BarLine = P("#9AA3AF"), OctaveLine = P("#C9CFD8");
+    public static readonly Pen NoteEdge = P("#1F2937", 0.8), HeaderEdge = P("#C9CFD8"), ChordEdge = P("#A78BFA"), MarkerEdge = P("#D97706");
+    public static readonly Pen ClipStart = P("#3B82F6", 1.5), SelectedEdge = P("#111827", 2.5), Dash;
     static readonly Brush[] Palette = [B("#3B82F6"), B("#F97316"), B("#10B981"), B("#A855F7"), B("#EF4444"), B("#EAB308"), B("#06B6D4"), B("#EC4899")];
+
+    static Theme()
+    {
+        var d = new Pen(B("#80FFFFFF"), 1) { DashStyle = DashStyles.Dash };
+        d.Freeze();
+        Dash = d;
+    }
 
     public static Brush TrackBrush(int index) => Palette[index % Palette.Length];
 
-    static FormattedText Ft(string s, double size, Brush brush) =>
-        new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, size, brush, 1.0);
-
-    /// <summary>
-    /// マス目と音を描く。sel があればそのトラックを主役にして「誰が置いたか」で色分けし、
-    /// ほかのトラックは灰色にする。sel が無ければトラックごとに色を変える。
-    /// </summary>
-    public static void Draw(DrawingContext dc, Project p, Track? sel, RollLayout L)
-    {
-        double gridW = L.Beats * L.PxPerBeat;
-        dc.DrawRectangle(White, null, new Rect(0, 0, L.Width, L.Height));
-        for (int pitch = L.PitchLo; pitch <= L.PitchHi; pitch++)
-        {
-            double y = L.Y(pitch);
-            if (Pitch.IsBlack(pitch)) dc.DrawRectangle(BlackRow, null, new Rect(L.KeysW, y, gridW, L.RowH));
-            if (pitch % 12 == 0) dc.DrawLine(OctaveLine, new Point(L.KeysW, y + L.RowH), new Point(L.KeysW + gridW, y + L.RowH));
-        }
-        int perBar = Math.Max(1, p.TimeSig[0]);
-        for (int b = 0; b <= (int)L.Beats; b++)
-        {
-            double x = Math.Round(L.X(b)) + 0.5;
-            dc.DrawLine(b % perBar == 0 ? BarLine : BeatLine, new Point(x, L.HeaderH), new Point(x, L.Height));
-            if (L.HeaderH > 0 && b % perBar == 0 && b < L.Beats)
-                dc.DrawText(Ft((b / perBar + 1).ToString(), 11, Text), new Point(x + 3, L.HeaderH - 15));
-        }
-
-        for (int ti = 0; ti < p.Tracks.Count; ti++)
-        {
-            var t = p.Tracks[ti];
-            if (sel != null && t != sel) DrawNotes(dc, t, L, _ => OtherNote, false);
-        }
-        for (int ti = 0; ti < p.Tracks.Count; ti++)
-        {
-            var t = p.Tracks[ti];
-            if (sel == null) { var br = TrackBrush(ti); DrawNotes(dc, t, L, _ => br, true); }
-            else if (t == sel) DrawNotes(dc, t, L, n => n.By == "claude" ? ClaudeNote : UserNote, true);
-        }
-
-        if (L.HeaderH >= 30 && sel == null)
-        {
-            double x = L.KeysW + 4;
-            for (int ti = 0; ti < p.Tracks.Count; ti++)
-            {
-                var ft = Ft("■ " + p.Tracks[ti].Name, 12, TrackBrush(ti));
-                dc.DrawText(ft, new Point(x, 1));
-                x += ft.Width + 14;
-            }
-        }
-        if (L.KeysW > 0) DrawKeys(dc, L, L.KeysW);
-    }
-
-    static void DrawNotes(DrawingContext dc, Track t, RollLayout L, Func<Note, Brush> brush, bool label)
-    {
-        foreach (var n in t.Notes)
-        {
-            if (n.Pitch < L.PitchLo || n.Pitch > L.PitchHi) continue;
-            var r = new Rect(L.X(n.Start) + 0.5, L.Y(n.Pitch) + 0.5, Math.Max(3, n.Length * L.PxPerBeat - 1), L.RowH - 1);
-            dc.DrawRoundedRectangle(brush(n), label ? NoteEdge : null, r, 2, 2);
-            if (label && r.Width >= 26 && L.RowH >= 12)
-                dc.DrawText(Ft(Pitch.Name(n.Pitch), 9.5, TextLight), new Point(r.X + 3, r.Y));
-        }
-    }
-
-    /// <summary>左端の鍵盤（音の名前つき）。</summary>
-    public static void DrawKeys(DrawingContext dc, RollLayout L, double width)
-    {
-        for (int pitch = L.PitchLo; pitch <= L.PitchHi; pitch++)
-        {
-            double y = L.Y(pitch);
-            bool black = Pitch.IsBlack(pitch);
-            dc.DrawRectangle(black ? Text : White, BeatLine, new Rect(0, y, width, L.RowH));
-            if (L.RowH >= 12 && (!black || width >= 50))
-                dc.DrawText(Ft(Pitch.Name(pitch), pitch % 12 == 0 ? 10.5 : 9, black ? TextLight : Text), new Point(4, y));
-        }
-    }
-
-    /// <summary>ピアノロールを PNG に書き出す。音のある範囲だけを切り出す。STA スレッドで呼ぶこと。</summary>
-    public static void ExportPng(Project p, Track? sel, string path)
-    {
-        var notes = (sel != null ? sel.Notes : p.Tracks.SelectMany(t => t.Notes)).ToList();
-        int lo = notes.Count > 0 ? notes.Min(n => n.Pitch) - 3 : 57;
-        int hi = notes.Count > 0 ? notes.Max(n => n.Pitch) + 3 : 76;
-        int perBar = Math.Max(1, p.TimeSig[0]);
-        double beats = Math.Max(perBar * 2, Math.Ceiling(p.LengthBeats / perBar) * perBar);
-        var L = new RollLayout
-        {
-            PitchLo = Math.Max(0, lo), PitchHi = Math.Min(127, hi), Beats = beats,
-            KeysW = 52, HeaderH = 34, RowH = 16, PxPerBeat = Math.Clamp(1600 / beats, 12, 60),
-        };
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen()) Draw(dc, p, sel, L);
-        var bmp = new RenderTargetBitmap((int)Math.Ceiling(L.Width) + 1, (int)Math.Ceiling(L.Height) + 1, 96, 96, PixelFormats.Pbgra32);
-        bmp.Render(visual);
-        SavePng(bmp, path);
-    }
+    public static FormattedText Ft(string s, double size, Brush brush, bool bold = false) =>
+        new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, bold ? Bold : Face, size, brush, 1.0);
 
     public static void SavePng(BitmapSource bmp, string path)
     {
@@ -145,5 +54,248 @@ public static class PianoRollPainter
         enc.Frames.Add(BitmapFrame.Create(bmp));
         using var fs = File.Create(path);
         enc.Save(fs);
+    }
+
+    public static void Render(Action<DrawingContext> draw, double w, double h, string path)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen()) draw(dc);
+        var bmp = new RenderTargetBitmap((int)Math.Ceiling(w) + 1, (int)Math.Ceiling(h) + 1, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(visual);
+        SavePng(bmp, path);
+    }
+}
+
+/// <summary>横軸（時間）の割り付け。上に小節番号・マーカーの帯と、コードの帯がある。</summary>
+public class TimelineLayout
+{
+    public double PxPerBeat = 40, RulerH = 36, ChordH = 22, Beats = 64, LeftW;
+    /// <summary>見出しの帯を描く高さ（縦にスクロールしても上に残すため）。</summary>
+    public double StickyTop;
+    public double TopH => RulerH + ChordH;
+    public double X(double beat) => LeftW + beat * PxPerBeat;
+    public double BeatAt(double x) => (x - LeftW) / PxPerBeat;
+    public double Width => X(Beats);
+    public bool InRuler(Point pt) => pt.Y >= StickyTop && pt.Y < StickyTop + RulerH;
+    public bool InChordLane(Point pt) => pt.Y >= StickyTop + RulerH && pt.Y < StickyTop + TopH;
+}
+
+public static class TimelinePainter
+{
+    /// <summary>小節線と拍の線（とグリッドの細い線）。</summary>
+    public static void DrawLines(DrawingContext dc, Project p, TimelineLayout L, double top, double bottom, double grid = 0)
+    {
+        foreach (var bar in p.Bars(L.Beats))
+        {
+            if (bar.Start > L.Beats) break;
+            double step = 4.0 / bar.Den;
+            if (grid > 0 && grid * L.PxPerBeat >= 7)
+                for (double g = grid; g < bar.Length - 1e-9; g += grid)
+                    if (Math.Abs(g / step - Math.Round(g / step)) > 1e-6) Line(dc, Theme.SubLine, L.X(bar.Start + g), top, bottom);
+            if (step * L.PxPerBeat >= 6)
+                for (double b = step; b < bar.Length - 1e-9; b += step) Line(dc, Theme.BeatLine, L.X(bar.Start + b), top, bottom);
+            Line(dc, Theme.BarLine, L.X(bar.Start), top, bottom);
+        }
+    }
+
+    static void Line(DrawingContext dc, Pen pen, double x, double top, double bottom)
+    {
+        x = Math.Round(x) + 0.5;
+        dc.DrawLine(pen, new Point(x, top), new Point(x, bottom));
+    }
+
+    /// <summary>上の帯：小節番号・拍子・テンポの変化・マーカー、その下にコード。</summary>
+    public static void DrawHeader(DrawingContext dc, Project p, TimelineLayout L, string? selChordId = null)
+    {
+        double y = L.StickyTop, w = L.Width;
+        dc.DrawRectangle(Theme.RulerBg, null, new Rect(L.LeftW, y, w - L.LeftW, L.RulerH));
+        dc.DrawRectangle(Theme.ChordLaneBg, null, new Rect(L.LeftW, y + L.RulerH, w - L.LeftW, L.ChordH));
+
+        int prevNum = 0, prevDen = 0;
+        double lastLabel = -1e9;
+        var labelEnd = new Dictionary<double, double>();   // 小節の頭の番号の右端（テンポの表示をその後ろに置く）
+        foreach (var bar in p.Bars(L.Beats))
+        {
+            if (bar.Start > L.Beats) break;
+            double x = Math.Round(L.X(bar.Start)) + 0.5;
+            dc.DrawLine(Theme.BarLine, new Point(x, y), new Point(x, y + L.TopH));
+            string label = bar.Bar.ToString(CultureInfo.InvariantCulture);
+            if (bar.Num != prevNum || bar.Den != prevDen) label += $"  {bar.Num}/{bar.Den}";
+            if (x - lastLabel >= 22 || bar.Num != prevNum || bar.Den != prevDen)
+            {
+                var ft = Theme.Ft(label, 11, Theme.Text);
+                dc.DrawText(ft, new Point(x + 3, y + 2));
+                labelEnd[bar.Start] = x + 3 + ft.Width;
+                lastLabel = x;
+            }
+            prevNum = bar.Num; prevDen = bar.Den;
+        }
+        foreach (var t in p.Tempos)
+        {
+            double tx = labelEnd.TryGetValue(t.Beat, out double e) ? e + 8 : L.X(t.Beat) + 3;
+            dc.DrawText(Theme.Ft("♩=" + Loc.N(t.Bpm), 10, Theme.TextSub), new Point(tx, y + 3));
+        }
+        foreach (var m in p.Markers)
+        {
+            var ft = Theme.Ft(m.Name, 11, Theme.Text, true);
+            var r = new Rect(L.X(m.Start), y + 18, ft.Width + 8, 17);
+            dc.DrawRoundedRectangle(Theme.MarkerFill, Theme.MarkerEdge, r, 2, 2);
+            dc.DrawText(ft, new Point(r.X + 4, r.Y + 1));
+        }
+        foreach (var ch in p.Chords)
+        {
+            var r = new Rect(L.X(ch.Start) + 1, y + L.RulerH + 2, Math.Max(4, ch.Length * L.PxPerBeat - 2), L.ChordH - 4);
+            dc.DrawRoundedRectangle(Theme.ChordFill, ch.Id == selChordId ? Theme.SelectedEdge : Theme.ChordEdge, r, 3, 3);
+            dc.PushClip(new RectangleGeometry(r));
+            dc.DrawText(Theme.Ft(ch.Name, 12, Theme.Text, true), new Point(r.X + 4, r.Y));
+            dc.Pop();
+        }
+        dc.DrawLine(Theme.HeaderEdge, new Point(L.LeftW, y + L.RulerH), new Point(w, y + L.RulerH));
+        dc.DrawLine(Theme.HeaderEdge, new Point(L.LeftW, y + L.TopH), new Point(w, y + L.TopH));
+    }
+
+    /// <summary>マーカーの札の範囲（クリックの判定用）。</summary>
+    public static Marker? MarkerAt(Project p, TimelineLayout L, Point pt)
+    {
+        if (pt.Y < L.StickyTop + 18 || pt.Y > L.StickyTop + L.RulerH) return null;
+        foreach (var m in Enumerable.Reverse(p.Markers))
+        {
+            double w = Theme.Ft(m.Name, 11, Theme.Text, true).Width + 8;
+            if (pt.X >= L.X(m.Start) && pt.X <= L.X(m.Start) + w) return m;
+        }
+        return null;
+    }
+}
+
+public class RollLayout : TimelineLayout
+{
+    public double RowH = 14;
+    /// <summary>上から順に並べる音の高さ。</summary>
+    public int[] Rows = Range(24, 108);
+    public bool Drum;
+    public double Height => TopH + Rows.Length * RowH;
+    public int RowOf(int pitch) => Array.IndexOf(Rows, pitch);
+    public double Y(int pitch) => TopH + RowOf(pitch) * RowH;
+    public int PitchAt(double y)
+    {
+        int i = (int)Math.Floor((y - TopH) / RowH);
+        return i >= 0 && i < Rows.Length ? Rows[i] : -1;
+    }
+
+    public static int[] Range(int lo, int hi) => [.. Enumerable.Range(lo, hi - lo + 1).Reverse()];
+
+    /// <summary>ドラムの行：決まった並びに、トラックで使っているほかの音を足す。</summary>
+    public static int[] DrumRows(Track? t)
+    {
+        var rows = Drums.Kit.Select(k => k.Pitch).ToList();
+        if (t != null)
+            foreach (int p in t.Placed().Select(n => n.Pitch).Distinct().OrderByDescending(x => x))
+                if (!rows.Contains(p)) rows.Insert(0, p);
+        return [.. rows];
+    }
+}
+
+/// <summary>ピアノロールの絵。画面と PNG の書き出しで同じものを使う。</summary>
+public static class PianoRollPainter
+{
+    /// <summary>
+    /// マス目と音を描く。sel があればそのトラックを主役にして「誰が置いたか」で色分けし、
+    /// ほかのトラックは灰色にする。sel が無ければトラックごとに色を変える。
+    /// </summary>
+    public static void Draw(DrawingContext dc, Project p, Track? sel, RollLayout L, bool showScale = true, double grid = 0, string? selChordId = null)
+    {
+        double gridW = L.Beats * L.PxPerBeat, top = L.TopH, bottom = L.Height;
+        dc.DrawRectangle(Theme.White, null, new Rect(L.LeftW, 0, gridW, L.Height));
+        bool[]? scale = null;
+        int root = -1;
+        if (showScale && !L.Drum)
+            try { scale = Scales.Members(p.Key); root = Scales.Parse(p.Key).Root; } catch (DawException) { }
+
+        for (int i = 0; i < L.Rows.Length; i++)
+        {
+            int pitch = L.Rows[i];
+            double y = top + i * L.RowH;
+            Brush? bg = L.Drum ? (i % 2 == 1 ? Theme.RowShade : null)
+                : scale != null ? (pitch % 12 == root ? Theme.RootRow : scale[pitch % 12] ? null : Theme.OutOfScale)
+                : Pitch.IsBlack(pitch) ? Theme.RowShade : null;
+            if (bg != null) dc.DrawRectangle(bg, null, new Rect(L.LeftW, y, gridW, L.RowH));
+            if (!L.Drum && pitch % 12 == 0) dc.DrawLine(Theme.OctaveLine, new Point(L.LeftW, y + L.RowH), new Point(L.LeftW + gridW, y + L.RowH));
+        }
+        if (sel != null)
+            foreach (var c in sel.Clips)
+            {
+                dc.DrawRectangle(Theme.ClipTint, null, new Rect(L.X(c.Start), top, c.Length * L.PxPerBeat, bottom - top));
+                dc.DrawLine(Theme.ClipStart, new Point(L.X(c.Start), top), new Point(L.X(c.Start), bottom));
+            }
+        TimelinePainter.DrawLines(dc, p, L, top, bottom, grid);
+
+        if (sel != null && !L.Drum)
+            foreach (var t in p.Tracks)
+                if (t != sel && !t.IsDrums) DrawNotes(dc, t, L, _ => Theme.OtherNote, false);
+        for (int ti = 0; ti < p.Tracks.Count; ti++)
+        {
+            var t = p.Tracks[ti];
+            if (sel == null) { var br = Theme.TrackBrush(ti); DrawNotes(dc, t, L, _ => br, true); }
+            else if (t == sel)
+                DrawNotes(dc, t, L, n => n.Note.By == "claude" ? (n.Ghost ? Theme.ClaudeGhost : Theme.ClaudeNote) : (n.Ghost ? Theme.UserGhost : Theme.UserNote), !L.Drum);
+        }
+
+        TimelinePainter.DrawHeader(dc, p, L, selChordId);
+        if (L.LeftW > 0)
+        {
+            double sticky = L.StickyTop;
+            L.StickyTop = 0;
+            DrawKeys(dc, L, L.LeftW);
+            L.StickyTop = sticky;
+        }
+    }
+
+    static void DrawNotes(DrawingContext dc, Track t, RollLayout L, Func<PlacedNote, Brush> brush, bool label)
+    {
+        foreach (var n in t.Placed())
+        {
+            if (L.RowOf(n.Pitch) < 0) continue;
+            var r = new Rect(L.X(n.Start) + 0.5, L.Y(n.Pitch) + 0.5, Math.Max(3, n.Length * L.PxPerBeat - 1), L.RowH - 1);
+            dc.DrawRoundedRectangle(brush(n), n.Ghost ? null : Theme.NoteEdge, r, 2, 2);
+            if (label && r.Width >= 26 && L.RowH >= 12)
+                dc.DrawText(Theme.Ft(Pitch.Name(n.Pitch), 9.5, Theme.TextLight), new Point(r.X + 3, r.Y));
+        }
+    }
+
+    /// <summary>左端の鍵盤（音の名前つき）。ドラムのときは楽器の名前。</summary>
+    public static void DrawKeys(DrawingContext dc, RollLayout L, double width)
+    {
+        for (int i = 0; i < L.Rows.Length; i++)
+        {
+            int pitch = L.Rows[i];
+            double y = L.TopH + i * L.RowH;
+            bool black = !L.Drum && Pitch.IsBlack(pitch);
+            dc.DrawRectangle(black ? Theme.Text : Theme.White, Theme.BeatLine, new Rect(0, y, width, L.RowH));
+            if (L.Drum)
+                dc.DrawText(Theme.Ft(Drums.Name(pitch), 11, Theme.Text), new Point(5, y + (L.RowH - 15) / 2));
+            else if (L.RowH >= 12 && (!black || width >= 50))
+                dc.DrawText(Theme.Ft(Pitch.Name(pitch), pitch % 12 == 0 ? 10.5 : 9, black ? Theme.TextLight : Theme.Text), new Point(4, y));
+        }
+        dc.DrawRectangle(Theme.RulerBg, Theme.HeaderEdge, new Rect(0, L.StickyTop, width, L.TopH));
+    }
+
+    /// <summary>ピアノロールを PNG に書き出す。音のある範囲だけを切り出す。STA スレッドで呼ぶこと。</summary>
+    public static void ExportPng(Project p, Track? sel, string path)
+    {
+        var L = new RollLayout();
+        bool drum = sel?.IsDrums == true;
+        var notes = (sel != null ? sel.Placed() : p.Tracks.Where(t => !t.IsDrums).SelectMany(t => t.Placed())).ToList();
+        if (drum) { L.Drum = true; L.Rows = RollLayout.DrumRows(sel); L.RowH = 20; L.LeftW = 96; }
+        else
+        {
+            int lo = notes.Count > 0 ? notes.Min(n => n.Pitch) - 3 : 57;
+            int hi = notes.Count > 0 ? notes.Max(n => n.Pitch) + 3 : 76;
+            L.Rows = RollLayout.Range(Math.Max(0, lo), Math.Min(127, hi));
+            L.RowH = 16; L.LeftW = 52;
+        }
+        double end = Math.Max(p.NotesEnd, p.LengthBeats);
+        L.Beats = Math.Max(p.BarAt(0).Length * 2, p.CeilBar(Math.Max(end, 1e-6)));
+        L.PxPerBeat = Math.Clamp(1600 / L.Beats, 12, 60);
+        Theme.Render(dc => Draw(dc, p, sel, L), L.Width, L.Height, path);
     }
 }

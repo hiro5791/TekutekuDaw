@@ -24,7 +24,7 @@ public class Player : IDisposable
 {
     WaveOutEvent? _out;
     BufferSource? _src;
-    double _spb = 0.5;
+    TempoMap? _tempo;
 
     public event Action? Stopped;
     public bool IsPlaying => _out?.PlaybackState == PlaybackState.Playing;
@@ -33,16 +33,17 @@ public class Player : IDisposable
     public string? LastError { get; private set; }
 
     /// <summary>いま鳴っている位置（拍）。出力の遅れぶんを引いた、おおよその値。</summary>
-    public double PositionBeat => _src == null ? 0 : Math.Max(0, (_src.Frame / (double)Synth.SampleRate - 0.1) / _spb);
+    public double PositionBeat => _src == null || _tempo == null ? 0 : _tempo.Beat(Math.Max(0, _src.Frame / (double)Synth.SampleRate - 0.1));
 
     public void Play(Project p, double fromBeat = 0)
     {
         Stop();
         LastError = null;
         var buf = Synth.Render(p);
-        _spb = 60.0 / p.Bpm;
-        _src = new BufferSource(buf) { Frame = (int)(Math.Max(0, fromBeat) * _spb * Synth.SampleRate) };
-        DurationSec = buf.Length / 2.0 / Synth.SampleRate - Math.Max(0, fromBeat) * _spb;
+        _tempo = new TempoMap(p);
+        double from = _tempo.Seconds(Math.Max(0, fromBeat));
+        _src = new BufferSource(buf) { Frame = (int)(from * Synth.SampleRate) };
+        DurationSec = Math.Max(0, buf.Length / 2.0 / Synth.SampleRate - from);
         var o = new WaveOutEvent { DesiredLatency = 100 };
         o.PlaybackStopped += (_, e) => { if (e.Exception != null) LastError = e.Exception.Message; Stopped?.Invoke(); };
         o.Init(_src);
