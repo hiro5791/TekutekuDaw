@@ -411,6 +411,48 @@ check("同じ名前のプロジェクトはエラー", r.returncode == 1, r.stde
 r = daw("new", "a:b", "--dir", str(pdir), ok=False)
 check("使えない文字の名前はエラー", r.returncode == 1, r.stderr)
 
+# ---- 入出力：MIDI の読み込み・MP3・トラックごと・MCP ----
+ENV["TEKUTEKU_PROJECT"] = str(TMP / "io_src.tkd.json")
+daw("new", TMP / "io_src.tkd.json", "--bpm", "96")
+daw("time-sig", "3/4")
+daw("add-track", "--name", "メロ", "--instrument", "piano")
+daw("add-notes", "--track", "メロ", "--melody", "C4/1 E4/0.5 G4/1.5", "--at", "1:1")
+daw("add-track", "--name", "リズム", "--instrument", "drums")
+daw("drums", "--track", "リズム", "--kick", "x..x..", "--snare", "...x..")
+daw("add-marker", "--name", "サビ", "--at", "2:1")
+daw("export", "midi", TMP / "io.mid")
+src_state = state()
+ENV["TEKUTEKU_PROJECT"] = str(TMP / "io_dst.tkd.json")
+daw("new", TMP / "io_dst.tkd.json")
+daw("import-midi", TMP / "io.mid")
+st = state()
+def flat(s):
+    return sorted((t["name"], n["pitch"], round(c["start"] + n["start"], 3), round(n["length"], 3)) for t in s["tracks"] for c in s["tracks"][0:0] or t["clips"] for n in c["notes"])
+check("MIDI の読み込み：音がもとと同じ", flat(st) == flat(src_state), (len(flat(st)), len(flat(src_state))))
+check("MIDI の読み込み：テンポ・拍子・マーカー（日本語の名前）", st["bpm"] == 96 and st["timeSig"] == [3, 4] and [m["name"] for m in st["markers"]] == ["サビ"], (st["bpm"], st["timeSig"], st["markers"]))
+check("MIDI の読み込み：音色（ピアノ・ドラム）", [t["instrument"] for t in st["tracks"]] == ["piano", "drums"], [t["instrument"] for t in st["tracks"]])
+daw("export", "mp3", TMP / "io.mp3")
+mp3 = (TMP / "io.mp3").read_bytes()
+check("MP3 に書き出せる", len(mp3) > 2000 and (mp3[:3] == b"ID3" or mp3[0] == 0xFF), len(mp3))
+daw("export", "stems", TMP / "stems")
+stems = sorted((TMP / "stems").glob("*.wav"))
+daw("export", "wav", TMP / "io_full.wav")
+def rd(path):
+    with wave.open(str(path)) as w:
+        return w.getnframes(), w.readframes(w.getnframes())
+nf, full = rd(TMP / "io_full.wav")
+check("トラックごと：2本・同じ長さ", len(stems) == 2 and all(rd(x)[0] == nf for x in stems), [x.name for x in stems])
+mcp = subprocess.run([str(DAW), "mcp"], env=ENV, capture_output=True, text=True, encoding="utf-8", input="\n".join(json.dumps(m, ensure_ascii=False) for m in [
+    {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+    {"jsonrpc": "2.0", "method": "notifications/initialized"},
+    {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "daw", "arguments": {"args": ["add-notes", "--track", "メロ", "--melody", "A4/1", "--at", "3:1"]}}},
+    {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "daw", "arguments": {"args": ["remove-track", "--track", "ない"]}}},
+]) + "\n", timeout=60)
+res = [json.loads(l) for l in mcp.stdout.splitlines() if l.strip()]
+check("MCP：初期化と道具の一覧", len(res) == 4 and [t["name"] for t in res[1]["result"]["tools"]] == ["daw", "screenshot"], mcp.stdout[:300])
+check("MCP：コマンドが動き、エラーはエラーで返る", res[2]["result"]["isError"] is False and res[3]["result"]["isError"] is True and any(n["pitch"] == 69 for c in track(state(), "メロ")["clips"] for n in c["notes"]), res[2:])
+
 print()
 print("すべて OK" if not failures else f"NG {len(failures)}件: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

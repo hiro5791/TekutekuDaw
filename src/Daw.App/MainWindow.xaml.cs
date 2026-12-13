@@ -750,12 +750,47 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(Session.ExportDir);
         var dlg = new SaveFileDialog { Filter = filter, FileName = Session.Project.Title + ext, InitialDirectory = Session.ExportDir };
         if (dlg.ShowDialog(this) != true) return;
+        Mouse.OverrideCursor = Cursors.Wait;
         try
         {
             write(dlg.FileName);
             StatusText.Text = Loc.T("msg.exported", dlg.FileName);
         }
-        catch (IOException ex) { StatusText.Text = ex.Message; }
+        catch (Exception ex) when (ex is IOException or DawException or UnauthorizedAccessException) { StatusText.Text = ex.Message; }
+        finally { Mouse.OverrideCursor = null; }
+    }
+
+    void ExportMp3() =>
+        Export(Loc.T("ui.fileMp3") + "|*.mp3", ".mp3", path => AudioWriter.Write(path, Synth.Render(Session.Project)));
+
+    /// <summary>トラックごとに WAV で書き出す。書き出しのフォルダの中に「曲名 トラック」のフォルダを作る。</summary>
+    void ExportStems()
+    {
+        string dir = Path.Combine(Session.ExportDir, Session.Project.Title + " " + Loc.T("dir.stems"));
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            var files = StemExport.Write(Session.Project, dir, ".wav");
+            StatusText.Text = Loc.T("msg.stemsExported", files.Count, dir);
+        }
+        catch (Exception ex) when (ex is IOException or DawException or UnauthorizedAccessException) { StatusText.Text = ex.Message; }
+        finally { Mouse.OverrideCursor = null; }
+    }
+
+    void ImportMidi()
+    {
+        var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileMidi") + "|*.mid;*.midi;*.smf" };
+        if (dlg.ShowDialog(this) != true) return;
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            if (Apply(new JsonObject { ["op"] = "importMidi", ["file"] = dlg.FileName, ["at"] = Session.Project.BarAt(_cursor).Start }))
+            {
+                _trackId = Session.Project.Tracks.LastOrDefault()?.Id;
+                RefreshAll();
+            }
+        }
+        finally { Mouse.OverrideCursor = null; }
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)

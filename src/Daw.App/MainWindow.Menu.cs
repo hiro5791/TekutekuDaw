@@ -51,7 +51,11 @@ public partial class MainWindow
         Add(file, "menu.openFolder", () => Process.Start("explorer.exe", $"\"{Session.BaseDir}\""));
         Sep(file);
         Add(file, "ui.importAudio", ImportAudio);
+        Add(file, "menu.importMidi", ImportMidi);
+        Sep(file);
         Add(file, "menu.exportWav", () => ExportWav_Click(this, new RoutedEventArgs()), "Ctrl+E");
+        Add(file, "menu.exportMp3", ExportMp3);
+        Add(file, "menu.exportStems", ExportStems);
         Add(file, "menu.exportMidi", () => ExportMidi_Click(this, new RoutedEventArgs()));
         Sep(file);
         Add(file, "menu.exit", Close, "Alt+F4");

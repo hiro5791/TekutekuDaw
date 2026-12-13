@@ -554,6 +554,58 @@ public class Session
                 CheckOverlap(t, c);
                 return Loc.T("op.trimClip", c.Id, P(c.Start), P(c.End));
             }
+            case "importMidi":
+            {
+                string file = J.Str(o, "file") ?? throw Missing("file");
+                if (!File.Exists(file)) throw new DawException(Loc.T("err.fileMissing", file));
+                var song = MidiReader.Read(file);
+                double at = Pos(o, "at") ?? 0;
+                if (at < 0) throw new DawException(Loc.T("err.startRange"));
+                bool withTempo = J.Bool(o, "tempo") ?? !p.Tracks.Any(t => t.Clips.Count > 0);
+                if (withTempo)
+                {
+                    foreach (var (beat, bpm) in song.Tempos)
+                    {
+                        double bp = Math.Clamp(bpm, 20, 400), b = at + beat;
+                        if (b <= Eps) p.Bpm = bp;
+                        else { p.Tempos.RemoveAll(x => Math.Abs(x.Beat - b) < Eps); p.Tempos.Add(new TempoChange { Beat = b, Bpm = bp }); }
+                    }
+                    p.Tempos.Sort((x, y) => x.Beat.CompareTo(y.Beat));
+                    foreach (var (beat, num, den) in song.TimeSigs)
+                    {
+                        if (num is < 1 or > 32 || den is not (1 or 2 or 4 or 8 or 16 or 32)) continue;
+                        var bar = p.BarAt(at + beat);
+                        int idx = at + beat - bar.Start > bar.Length / 2 ? bar.Bar + 1 : bar.Bar;
+                        if (idx <= 1) p.TimeSig = [num, den];
+                        else { p.TimeSigs.RemoveAll(x => x.Bar == idx); p.TimeSigs.Add(new TimeSigChange { Bar = idx, Num = num, Den = den }); }
+                        p.TimeSigs.Sort((x, y) => x.Bar.CompareTo(y.Bar));
+                    }
+                    foreach (var (beat, name) in song.Markers)
+                    {
+                        string n = name;
+                        for (int k = 2; p.Markers.Any(m => m.Name == n); k++) n = $"{name} {k}";
+                        p.Markers.Add(new Marker { Id = p.NewId("m"), Name = n, Start = at + beat });
+                    }
+                    p.Markers.Sort((x, y) => x.Start.CompareTo(y.Start));
+                }
+                // クリップは小節の切れ目まで
+                var last = p.BarAt(at + Math.Max(song.End, 1e-3) - 1e-6);
+                double len = last.Start + last.Length - at;
+                int count = 0;
+                foreach (var part in song.Parts)
+                {
+                    string name = part.Name;
+                    for (int k = 2; p.Tracks.Any(t => t.Name == name); k++) name = $"{part.Name} {k}";
+                    var t = new Track { Id = p.NewId("t"), Name = name, Instrument = part.Instrument };
+                    var c = new Clip { Id = p.NewId("c"), Name = name, Start = at, Length = len };
+                    foreach (var n in part.Notes)
+                        c.Notes.Add(new Note { Id = p.NewId("n"), Pitch = Math.Clamp(n.Pitch, 0, 127), Start = n.Start, Length = n.Length, Velocity = n.Velocity, By = by });
+                    t.Clips.Add(c);
+                    p.Tracks.Add(t);
+                    count += c.Notes.Count;
+                }
+                return Loc.T("op.importMidi", Path.GetFileName(file), song.Parts.Count, count);
+            }
             case "recordNotes":
             {
                 var t = p.FindTrack(J.Str(o, "track"));

@@ -122,3 +122,61 @@ public static class MidiWriter
         VarLen(s, delta); s.WriteByte(0xFF); s.WriteByte(type); VarLen(s, data.Length); s.Write(data);
     }
 }
+
+/// <summary>音のファイルを書く。拡張子で形式を選ぶ（.wav／.mp3）。</summary>
+public static class AudioWriter
+{
+    public static readonly int[] Bitrates = [128, 192, 256, 320];
+
+    public static void Write(string path, float[] interleaved, int bitrate = 192)
+    {
+        string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(dir);
+        if (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase)) WriteMp3(path, interleaved, bitrate);
+        else WavWriter.Write(path, interleaved);
+    }
+
+    /// <summary>Windows に入っている MP3 のエンコーダー（Media Foundation）で書く。</summary>
+    static void WriteMp3(string path, float[] interleaved, int bitrate)
+    {
+        var pcm = new byte[interleaved.Length * 2];
+        for (int i = 0; i < interleaved.Length; i++)
+        {
+            short v = (short)Math.Round(Math.Clamp(interleaved[i], -1f, 1f) * 32767);
+            pcm[2 * i] = (byte)v; pcm[2 * i + 1] = (byte)(v >> 8);
+        }
+        try
+        {
+            NAudio.MediaFoundation.MediaFoundationApi.Startup();
+            using var src = new NAudio.Wave.RawSourceWaveStream(new MemoryStream(pcm), new NAudio.Wave.WaveFormat(Synth.SampleRate, 16, 2));
+            NAudio.Wave.MediaFoundationEncoder.EncodeToMp3(src, path, bitrate * 1000);
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or ArgumentException)
+        {
+            throw new DawException(Loc.T("err.mp3", e.Message));
+        }
+    }
+}
+
+/// <summary>トラックごとの書き出し（ステム）。どのファイルも同じ長さで、頭がそろう。</summary>
+public static class StemExport
+{
+    /// <summary>書いたファイルのパスを返す。ミュートしているトラックは書かない。</summary>
+    public static List<string> Write(Project p, string dir, string ext, int bitrate = 192)
+    {
+        Directory.CreateDirectory(dir);
+        var paths = new List<string>();
+        var tracks = p.Tracks.Where(t => !t.Mute).ToList();
+        for (int i = 0; i < tracks.Count; i++)
+        {
+            var q = ProjectIO.FromJson(ProjectIO.ToJson(p, false));
+            q.BaseDir = p.BaseDir;
+            foreach (var t in q.Tracks) { t.Solo = false; t.Mute = t.Id != tracks[i].Id; }
+            string name = string.Concat(tracks[i].Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+            string path = Path.Combine(dir, $"{i + 1:00} {name}{ext}");
+            AudioWriter.Write(path, Synth.Render(q), bitrate);
+            paths.Add(path);
+        }
+        return paths;
+    }
+}

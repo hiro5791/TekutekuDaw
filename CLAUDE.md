@@ -30,9 +30,11 @@ dotnet build
 - ミキサーは `daw mixer` で一覧。エフェクトは `daw effects` で種類と項目、`daw add-effect` / `set-effect <id>` / `remove-effect`、センドは `daw send --track T --bus B --level 0.3`。新しい曲にはリバーブとディレイのバスが最初からある。音の流れ：トラック → エフェクト → 音量・パン → マスター（センドはフェーダーのあとからバスへ）→ マスターのエフェクト → 音量。
 - オートメーションは `daw automation --track T --param volume|pan|send:バス名|f12.cutoff --points "1:1=0.8, 9:1=0.2"`（`--bus` `--master` も可、`--clear` で消す）、一覧は `daw automation-list`。点のあいだは直線、エフェクトの値は 256 フレームごとに読み直す。
 - 録音：オーディオトラック（`add-track --audio`）はマイク、楽器のトラックは鍵盤（MIDI キーボード・PC のキーボード）。`daw record --track T --from 5:1 --bars 4`（アプリが要る）、`daw import-audio`、`trim-clip`、`set-clip --gain --fade-in --fade-out`、`devices`、`rec-settings`、`metronome on|off`。録った音はプロジェクトの「録音」フォルダに置く。音声のクリップはテンポで伸び縮みしない。
+- 入出力：`daw import-midi <file> [--at] [--tempo true|false]`（トラック・チャンネルごとに1本、GM の音色を近い内蔵の音色に、空の曲ならテンポ・拍子・マーカーも。文字は UTF-8 か Shift-JIS）、`daw export mp3 <file> [--bitrate 192]`（Windows の Media Foundation）、`daw export stems <フォルダ> [--mp3]`（ミュート以外のトラックを1本ずつ、同じ長さで）。
+- MCP サーバー：`daw mcp`（標準入出力の JSON-RPC）。道具は `daw`（args をそのまま daw.exe に渡す）と `screenshot`（view・track を指定可）。登録（`claude mcp add` など）はゆかの設定を変えるので、了承を取ってから。
 - **SoundFont などのファイルをダウンロードするときは、ゆかに了承を取る**（配布元と利用条件も伝える）。
 - 変更を確かめるときは `daw state --brief`（音を省く）、`daw export arrange <png>`（編曲画面の画像）、`daw export png <png> --track T`（ピアノロールの画像）。
-- 動作の確認は `python tests/smoke.py`（コマンド・MIDI・WAV の音の高さとテンポ、音色・サンプラー・SoundFont・ミキサー・録音・プロジェクトのフォルダ。SoundFont は `tests/make_test_sf2.py` で小さなものを作って使う）。
+- 動作の確認は `python tests/smoke.py`（コマンド・MIDI・WAV の音の高さとテンポ、音色・サンプラー・SoundFont・ミキサー・録音・プロジェクトのフォルダ・MIDI の読み込み・MP3・トラックごと・MCP。SoundFont は `tests/make_test_sf2.py` で小さなものを作って使う）。
 
 ## 守ること
 
@@ -51,4 +53,4 @@ dotnet build
 3. 音源（シンセの強化、サンプラー、SoundFont）（済）
 4. ミキサー（バス、センド、EQ、コンプレッサー、リバーブ、ディレイ、オートメーション）（済）
 5. 録音（オーディオトラック、テイク、遅れの補正、メトロノーム）（済）
-6. 入出力（MIDI の読み込み、MP3、トラックごとの書き出し、MIDI キーボード）、Claude 用の MCP サーバー
+6. 入出力（MIDI の読み込み、MP3、トラックごとの書き出し、MIDI キーボード）、Claude 用の MCP サーバー（済）

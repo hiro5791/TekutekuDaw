@@ -43,7 +43,11 @@ daw sound --track メロディ --attack 0.05 --cutoff 2500
 daw soundfont --track ピアノ --file GeneralUser.sf2 --preset 0
 daw play
 daw export wav 曲.wav
+daw export mp3 曲.mp3
+daw import-midi 曲.mid
 ```
+
+`daw mcp` で、Claude 用の MCP サーバー（道具は `daw` と `screenshot`）として動きます。
 
 1曲は1つのフォルダ（プロジェクト）にまとまります。ふだんは「ドキュメント\Tekuteku DAW\曲名」で、中に曲のデータ `曲名.tkd.json`（人が読める JSON）、取り消し用の履歴 `曲名.tkd.json.history`、録音した音の「録音」、書き出したファイルの「書き出し」が入ります。
 

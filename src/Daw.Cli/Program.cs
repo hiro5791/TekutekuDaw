@@ -28,6 +28,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "mcp") return Tekuteku.Daw.Cli.Mcp.Run();   // Claude 用の MCP サーバー
         Console.OutputEncoding = new UTF8Encoding(false);
         Parse(args);
         Settings.ApplyLanguage(Opt("lang"));
@@ -385,6 +386,13 @@ static class Program
                 if (Opt("track") is { } t) o["track"] = t;
                 if (Opt("offset") is { } off) o["offset"] = D(off);
                 if (Has("replace")) o["replace"] = true;
+                Op(o);
+                break;
+            }
+            case "import-midi":
+            {
+                var o = new JsonObject { ["op"] = "importMidi", ["file"] = Path.GetFullPath(Opt("file") ?? Arg(1, "<file>")), ["at"] = OptPos("at") };
+                if (Opt("tempo") is { } tp) o["tempo"] = tp is "true" or "on" or "yes" or "1";
                 Op(o);
                 break;
             }
@@ -890,12 +898,18 @@ static class Program
 
     static void Export()
     {
-        string kind = Arg(1, "wav|midi|png|arrange");
+        string kind = Arg(1, "wav|mp3|stems|midi|png|arrange");
         string path = Path.GetFullPath(Arg(2, "<path>"));
         var p = GetProject();
+        int bitrate = (int)OptD("bitrate", 192);
+        if (!AudioWriter.Bitrates.Contains(bitrate)) throw new DawException(Loc.T("err.bitrate", string.Join(", ", AudioWriter.Bitrates)));
         switch (kind)
         {
-            case "wav": WavWriter.Write(path, Synth.Render(p)); break;
+            case "wav": AudioWriter.Write(Path.ChangeExtension(path, ".wav"), Synth.Render(p)); path = Path.ChangeExtension(path, ".wav"); break;
+            case "mp3": path = Path.ChangeExtension(path, ".mp3"); AudioWriter.Write(path, Synth.Render(p), bitrate); break;
+            case "stems":
+                foreach (var f in StemExport.Write(p, path, Has("mp3") ? ".mp3" : ".wav", bitrate)) Console.WriteLine(Loc.T("msg.exported", f));
+                return;
             case "midi" or "mid": MidiWriter.Write(path, p); break;
             case "png": PianoRollPainter.ExportPng(p, Opt("track") is { } t ? p.FindTrack(t) : null, path); break;
             case "arrange": ArrangePainter.ExportPng(p, path); break;

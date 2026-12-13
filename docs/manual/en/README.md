@@ -210,11 +210,18 @@ Type into Tempo, Time sig or Key on the top row and press Enter. To change the t
 
 Double-click the top band of the timeline header to put a marker (a label such as "Verse" or "Chorus") on that bar. Right-click a marker to rename it, move it to the cursor or delete it. A single click on the header moves the cursor (the green line) there, and Space starts playback from it.
 
-## Export
+## Import and export
 
-Export from the File menu. Files go to the project's Exports folder unless you choose another place.
+All of these are on the File menu.
+
+- **Import audio file**: places a WAV, MP3 or similar file at the cursor (see Recording).
+- **Import MIDI file**: reads a MIDI file from another music app, or one you downloaded, starting at the bar with the cursor. Each MIDI track (and channel) becomes a track, with the closest built-in sound (drums stay drums). If the song is still empty, the file's tempo, time signatures and markers come in too.
+
+Exports go to the project's Exports folder unless you choose another place.
 
 - **Export WAV** (Ctrl+E): an audio file you can use in other apps or in videos.
+- **Export MP3**: a smaller audio file, handy for email or a blog (it uses the MP3 encoder built into Windows).
+- **Export each track as WAV**: one WAV per track, in a "song name stems" folder inside Exports. Every file starts at the top of the song and has the same length, so lining them up in another app gives you the original song. Muted tracks are skipped.
 - **Export MIDI**: note data that other music apps (such as Waveform Free) can open. It includes the tempo, time signatures, markers and each track's notes. Drums are written with the standard MIDI drum numbers.
 
 ## Making music with Claude
@@ -230,6 +237,14 @@ While the app is open it accepts commands from Claude (the bottom row says it is
 Claude edits the song through commands and the changes show up on screen right away. Notes Claude places are orange and yours are blue, and the history records who made each change. If you don't like a change, Undo (Ctrl+Z) takes it back. You can also fix something yourself on screen and then ask Claude to carry on: Claude always reads the latest version of the song before editing it.
 
 Claude can also check its work by looking at a screenshot of the window (`daw screenshot`) or at images of the piano roll and arrange view (`daw export png`, `daw export arrange`).
+
+### MCP server
+
+`daw.exe mcp` runs Tekuteku DAW as an MCP server. MCP is a standard way for AI assistants such as Claude to use apps as tools. Register it with Claude Code or the Claude desktop app and Claude can edit the song (the `daw` tool) and look at the window (the `screenshot` tool) from any conversation. To register it with Claude Code, run this in PowerShell (use the folder where `daw.exe` is):
+
+```powershell
+claude mcp add tekuteku-daw -- "C:\Program Files\Tekuteku DAW\daw.exe" mcp
+```
 
 ## Keyboard
 
@@ -288,6 +303,8 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 | `daw record --track Vocal --from 5:1 --bars 4` | Record (while the app is open) |
 | `daw import-audio --file voice.wav --at 5:1` | Place an audio file |
 | `daw export wav song.wav` | Export a WAV file |
+| `daw export mp3 song.mp3` / `daw export stems folder` | Export MP3 / export each track |
+| `daw import-midi song.mid --at 1:1` | Import a MIDI file |
 
 When the app has the same song open, commands go through the app and the changes appear on screen right away. Otherwise the command edits the song file directly.
 

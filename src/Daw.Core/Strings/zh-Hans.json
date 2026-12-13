@@ -29,6 +29,8 @@
   "track.melody": "旋律",
   "track.default": "音轨 {0}",
   "track.audio": "录音 {0}",
+  "track.midi": "MIDI {0}",
+  "track.drums": "鼓",
 
   "ui.play": "▶ 播放",
   "ui.stop": "■ 停止",
@@ -173,6 +175,7 @@
   "ui.projectWhere": "将在以下文件夹中创建项目：{0}（录音和导出的文件也会放在此文件夹中）",
   "ui.startNewSub": "从空白歌曲开始",
   "ui.startOpenSub": "打开此电脑上的歌曲",
+  "ui.fileMp3": "MP3 文件",
 
   "len.whole": "全音符",
   "len.half": "二分音符",
@@ -196,6 +199,7 @@
   "msg.keysOctave": "A 键现在是 {0}",
   "msg.autoSaved": "每次更改都会自动保存",
   "msg.opening": "正在打开“{0}”",
+  "msg.stemsExported": "已导出 {0} 个文件，每个轨道一个：{1}",
 
   "op.addTrack": "添加音轨“{0}”",
   "op.removeTrack": "删除音轨“{0}”",
@@ -252,6 +256,7 @@
   "op.addAudio": "已将音频放到“{0}”的 {1}（{2} 秒）",
   "op.trimClip": "片段 {0} 现在从 {1} 到 {2}",
   "op.recordNotes": "已在“{0}”上录制 {1} 个音符",
+  "op.importMidi": "已导入 MIDI 文件“{0}”（{1} 个轨道，{2} 个音符）",
 
   "chg.name": "名称 → {0}",
   "chg.instrument": "音色 → {0}",
@@ -355,6 +360,10 @@
   "err.openFailed": "无法打开 {0}（{1}）",
   "err.projectName": "项目名称包含不能使用的字符：{0}",
   "err.saveInside": "无法保存到项目自身的文件夹中",
+  "err.midiRead": "无法读取 MIDI 文件“{0}”（{1}）",
+  "err.midiEmpty": "MIDI 文件“{0}”中没有音符",
+  "err.mp3": "无法导出 MP3（{0}）。请检查 Windows 的 MP3 编码器是否可用。",
+  "err.bitrate": "比特率必须是 {0} 之一。",
 
   "cli.error": "错误：{0}",
   "cli.viaApp": "（通过应用）",
@@ -368,7 +377,7 @@
   "cli.selected": "现在显示音轨“{0}”",
   "cli.unknownCommand": "未知命令：{0}（运行 daw help 查看列表）",
   "cli.missingArg": "请指定 {0}。",
-  "cli.exportKind": "导出类型必须是 wav、midi、png 或 arrange。",
+  "cli.exportKind": "导出类型必须是 wav、mp3、stems、midi、png 或 arrange。",
   "cli.melodyToken": "无法识别旋律：{0}（例：C4/1 D4/0.5 -/1）",
   "cli.languageUnknown": "未知语言：{0}（可用：{1}）",
   "cli.noteToken": "无法识别音符：{0}（例：C4:0:1）",
@@ -508,6 +517,7 @@
 
   "dir.audio": "录音",
   "dir.export": "导出",
+  "dir.stems": "分轨",
 
   "menu.file": "文件(_F)",
   "menu.edit": "编辑(_E)",
@@ -531,6 +541,9 @@
   "menu.manual": "使用指南",
   "menu.about": "关于 Tekuteku DAW",
   "menu.aboutText": "Tekuteku DAW {0}\n与 Claude 一起创作歌曲的作曲应用",
+  "menu.importMidi": "导入 MIDI 文件…",
+  "menu.exportMp3": "导出 MP3…",
+  "menu.exportStems": "将每个轨道导出为 WAV",
 
-  "cli.help": "daw：不使用窗口编辑歌曲\n\n位置用拍数表示（四分音符 = 1，歌曲开头 = 0），或用 \"小节:拍\"（\"5:1\" = 第 5 小节第 1 拍）。长度以拍为单位。\n音高用 C4 这样的名称（中央 C = 60）或 0–127 的数字。鼓也可以用 kick、snare、hh 等名称。\n如果应用打开了同一个项目，更改会立即显示在屏幕上；否则直接修改文件。\n\n歌曲与文件\n  daw new <名前|name> [--dir D] [--bpm 120]\n      创建项目（存放歌曲、录音和导出文件的文件夹）\n  daw open <project> / daw projects            在应用中打开项目 / 列出最近的项目\n  daw save-as <name> [--dir D]                  以新名称复制整个项目并打开\n  daw state [--brief]                           显示歌曲内容（--brief 省略音符）\n  daw json / daw history                        显示 JSON / 更改历史\n  daw title <title> / daw key <key>             歌曲标题 / 调（如 C、Am）\n  daw tempo <BPM> [--at 9:1] / daw remove-tempo --at 9:1\n  daw time-sig 3/4 [--bar 1] / daw remove-time-sig --bar 9\n  daw undo / daw redo\n\n轨道\n  daw add-track --name Name [--instrument inst]  用 daw sounds 查看乐器列表\n  daw set-track --track T [--name] [--instrument] [--volume 0–1.5] [--pan -1–1] [--mute true|false] [--solo true|false]\n  daw move-track --track T --to 1 / daw remove-track --track T\n\n混音器\n  daw mixer                                     轨道、总线和主输出的音量、效果器与发送\n  daw effects                                   列出效果器及其参数\n  daw add-effect (--track T | --bus B | --master) --type reverb [--mix 0.3] [--index 1]\n  daw set-effect f12 [--mix 0.5] [--time default] [--bypass | --on]\n  daw move-effect f12 --to 1 / daw remove-effect f12\n  daw send --track T --bus Reverb --level 0.3  发送量（0 为停止）\n  daw add-bus [--name Name] [--type reverb] / daw set-bus --bus B [--volume] [--pan] [--mute true|false] / daw remove-bus --bus B\n  daw master --volume 0.9\n  daw automation (--track T | --bus B | --master) --param volume|pan|send:Reverb|f12.cutoff --points \"1:1=0.8, 9:1=0.2\" [--clear]\n      在歌曲中途改变某个值（--clear 可移除）\n  daw automation-list                           列出自动化\n\n录音:\n  daw add-track --audio --name Vocal\n  daw import-audio --file voice.wav [--track T] [--at 5:1] [--offset 0.5] [--replace]\n      放置音频文件（不加 --track 时放到新的音频轨）\n  daw trim-clip --clip c12 [--start 5:2] [--end 9:1]   裁剪或延长片段边缘\n  daw set-clip --clip c12 [--gain -3] [--fade-in 0.05] [--fade-out 0.5] [--name N]\n      片段增益、淡入淡出和名称\n  daw record [--track T] [--from 5:1] [--bars 4 | --seconds 10]\n      录音（需要应用；音频轨录制麦克风，乐器轨录制按键）\n  daw record-stop                               停止录音\n  daw devices                                   列出麦克风和 MIDI 键盘\n  daw rec-settings [--input 1] [--midi 1] [--count-in 1] [--latency 0] [--metronome on|off]\n      录音设置\n  daw metronome on|off                          节拍器\n\n音色\n  daw sounds                                    内置音色、可调参数和 SoundFont\n  daw sound --track T [--wave saw] [--attack 0.2] [--cutoff 1200] ... [--reset] [--show]   调整内置合成器音色\n  daw sample --track T --file sound.wav [--root C4] [--keys C2 | C2-B2] [--oneshot] [--loop] [--add] [--drums]\n  daw soundfont --track T --file GM.sf2 [--preset 0] [--bank 0] [--name Piano] [--drums]\n  daw soundfont-list <file.sf2> [--find piano]   列出 SoundFont 中的预设\n\n音符\n  daw add-notes --track T --melody \"C4/1 D4/0.5 -/1\" [--at 5:1]   按顺序写 音高/长度（- 为休止）\n  daw add-notes --track T --notes \"C4:0:1,E4:1:1\"                 音高:开始:长度[:力度]\n  daw add-chord --track T --chord Am7 [--at 0] [--length 4] [--octave 3]\n  daw update-note --id n5 [--pitch] [--start] [--length] [--velocity]\n  daw drums --track T [--at 1:1] [--step 0.25] [--repeat 4] [--keep] --kick \"x...x...\" --snare \"....x...\" --hh \"x.x.x.x.\"\n  以下命令作用于选中的音符（--ids n1,n2 或 --from 1:1 --to 5:1，可用 --pitch C4 进一步筛选）：\n  daw remove-notes / transpose --semitones 2 / velocity --value 90 / set-length --value 0.5 / shift --beats 1\n  daw quantize --track T [--grid 0.25] [--strength 1] [--ends]\n  daw clear-track --track T\n\n片段（轨道上的音符块）\n  daw add-clip --track T --at 5:1 [--bars 4 | --length 16] [--name Name]\n  daw move-clip --clip c3 [--at 9:1] [--track T]   daw resize-clip --clip c3 --bars 8\n  daw duplicate-clip --clip c3 [--at 9:1] [--count 2]   daw split-clip --clip c3 --at 7:1\n  daw loop-clip --clip c3 [--repeat 4 | --loop 4 | --off]   daw rename-clip --clip c3 --name Name\n  daw remove-clip --clip c3\n  daw copy-range --from 1:1 --to 9:1 --dest 17:1 [--track T]   daw clear-range --from 1:1 --to 5:1 [--track T]\n\n标记与和弦\n  daw add-marker --name Chorus --at 17:1 / set-marker --marker Chorus [--name] [--at] / remove-marker --marker Chorus\n  daw chords \"C G Am F\" [--at 1:1] [--each 4]   逐个放置： daw chord --chord F --at 3:1 [--length 2]\n  daw remove-chord --at 3:1\n  daw chords-to-track --track T [--style block|beat|arp|bass|bass8] [--octave 3] [--from] [--to] [--replace]\n\n播放、导出与应用\n  daw play [--from 5:1] / daw stop / daw status\n  daw export wav|midi <file>   daw export png <file> [--track T]   daw export arrange <file.png>\n  daw view arrange|roll|mixer [--track T] [--at 9:1]   daw cursor 9:1   daw select --track T\n  daw screenshot <file.png>   daw language <code>\n  daw op '<JSON>'                               以 JSON 发送操作\n\n通用：--project <path>（应用已打开时可省略）、--lang <code>、--by <name>（默认 claude）"
+  "cli.help": "daw：不使用窗口编辑歌曲\n\n位置用拍数表示（四分音符 = 1，歌曲开头 = 0），或用 \"小节:拍\"（\"5:1\" = 第 5 小节第 1 拍）。长度以拍为单位。\n音高用 C4 这样的名称（中央 C = 60）或 0–127 的数字。鼓也可以用 kick、snare、hh 等名称。\n如果应用打开了同一个项目，更改会立即显示在屏幕上；否则直接修改文件。\n\n歌曲与文件\n  daw new <名前|name> [--dir D] [--bpm 120]\n      创建项目（存放歌曲、录音和导出文件的文件夹）\n  daw open <project> / daw projects            在应用中打开项目 / 列出最近的项目\n  daw save-as <name> [--dir D]                  以新名称复制整个项目并打开\n  daw state [--brief]                           显示歌曲内容（--brief 省略音符）\n  daw json / daw history                        显示 JSON / 更改历史\n  daw title <title> / daw key <key>             歌曲标题 / 调（如 C、Am）\n  daw tempo <BPM> [--at 9:1] / daw remove-tempo --at 9:1\n  daw time-sig 3/4 [--bar 1] / daw remove-time-sig --bar 9\n  daw undo / daw redo\n\n轨道\n  daw add-track --name Name [--instrument inst]  用 daw sounds 查看乐器列表\n  daw set-track --track T [--name] [--instrument] [--volume 0–1.5] [--pan -1–1] [--mute true|false] [--solo true|false]\n  daw move-track --track T --to 1 / daw remove-track --track T\n\n混音器\n  daw mixer                                     轨道、总线和主输出的音量、效果器与发送\n  daw effects                                   列出效果器及其参数\n  daw add-effect (--track T | --bus B | --master) --type reverb [--mix 0.3] [--index 1]\n  daw set-effect f12 [--mix 0.5] [--time default] [--bypass | --on]\n  daw move-effect f12 --to 1 / daw remove-effect f12\n  daw send --track T --bus Reverb --level 0.3  发送量（0 为停止）\n  daw add-bus [--name Name] [--type reverb] / daw set-bus --bus B [--volume] [--pan] [--mute true|false] / daw remove-bus --bus B\n  daw master --volume 0.9\n  daw automation (--track T | --bus B | --master) --param volume|pan|send:Reverb|f12.cutoff --points \"1:1=0.8, 9:1=0.2\" [--clear]\n      在歌曲中途改变某个值（--clear 可移除）\n  daw automation-list                           列出自动化\n\n录音:\n  daw add-track --audio --name Vocal\n  daw import-audio --file voice.wav [--track T] [--at 5:1] [--offset 0.5] [--replace]\n  daw import-midi <file.mid> [--at 1:1] [--tempo true|false]   导入 MIDI 文件（--tempo true 同时导入速度、拍号和标记）\n      放置音频文件（不加 --track 时放到新的音频轨）\n  daw trim-clip --clip c12 [--start 5:2] [--end 9:1]   裁剪或延长片段边缘\n  daw set-clip --clip c12 [--gain -3] [--fade-in 0.05] [--fade-out 0.5] [--name N]\n      片段增益、淡入淡出和名称\n  daw record [--track T] [--from 5:1] [--bars 4 | --seconds 10]\n      录音（需要应用；音频轨录制麦克风，乐器轨录制按键）\n  daw record-stop                               停止录音\n  daw devices                                   列出麦克风和 MIDI 键盘\n  daw rec-settings [--input 1] [--midi 1] [--count-in 1] [--latency 0] [--metronome on|off]\n      录音设置\n  daw metronome on|off                          节拍器\n\n音色\n  daw sounds                                    内置音色、可调参数和 SoundFont\n  daw sound --track T [--wave saw] [--attack 0.2] [--cutoff 1200] ... [--reset] [--show]   调整内置合成器音色\n  daw sample --track T --file sound.wav [--root C4] [--keys C2 | C2-B2] [--oneshot] [--loop] [--add] [--drums]\n  daw soundfont --track T --file GM.sf2 [--preset 0] [--bank 0] [--name Piano] [--drums]\n  daw soundfont-list <file.sf2> [--find piano]   列出 SoundFont 中的预设\n\n音符\n  daw add-notes --track T --melody \"C4/1 D4/0.5 -/1\" [--at 5:1]   按顺序写 音高/长度（- 为休止）\n  daw add-notes --track T --notes \"C4:0:1,E4:1:1\"                 音高:开始:长度[:力度]\n  daw add-chord --track T --chord Am7 [--at 0] [--length 4] [--octave 3]\n  daw update-note --id n5 [--pitch] [--start] [--length] [--velocity]\n  daw drums --track T [--at 1:1] [--step 0.25] [--repeat 4] [--keep] --kick \"x...x...\" --snare \"....x...\" --hh \"x.x.x.x.\"\n  以下命令作用于选中的音符（--ids n1,n2 或 --from 1:1 --to 5:1，可用 --pitch C4 进一步筛选）：\n  daw remove-notes / transpose --semitones 2 / velocity --value 90 / set-length --value 0.5 / shift --beats 1\n  daw quantize --track T [--grid 0.25] [--strength 1] [--ends]\n  daw clear-track --track T\n\n片段（轨道上的音符块）\n  daw add-clip --track T --at 5:1 [--bars 4 | --length 16] [--name Name]\n  daw move-clip --clip c3 [--at 9:1] [--track T]   daw resize-clip --clip c3 --bars 8\n  daw duplicate-clip --clip c3 [--at 9:1] [--count 2]   daw split-clip --clip c3 --at 7:1\n  daw loop-clip --clip c3 [--repeat 4 | --loop 4 | --off]   daw rename-clip --clip c3 --name Name\n  daw remove-clip --clip c3\n  daw copy-range --from 1:1 --to 9:1 --dest 17:1 [--track T]   daw clear-range --from 1:1 --to 5:1 [--track T]\n\n标记与和弦\n  daw add-marker --name Chorus --at 17:1 / set-marker --marker Chorus [--name] [--at] / remove-marker --marker Chorus\n  daw chords \"C G Am F\" [--at 1:1] [--each 4]   逐个放置： daw chord --chord F --at 3:1 [--length 2]\n  daw remove-chord --at 3:1\n  daw chords-to-track --track T [--style block|beat|arp|bass|bass8] [--octave 3] [--from] [--to] [--replace]\n\n播放、导出与应用\n  daw play [--from 5:1] / daw stop / daw status\n  daw export wav|midi <file>   daw export png <file> [--track T]   daw export arrange <file.png>\n  daw export mp3 <file> [--bitrate 192] / daw export stems <folder> [--mp3]   导出 MP3 / 分轨导出（--mp3 为 MP3）\n  daw mcp                                       作为 Claude 的 MCP 服务器运行（stdio）\n  daw view arrange|roll|mixer [--track T] [--at 9:1]   daw cursor 9:1   daw select --track T\n  daw screenshot <file.png>   daw language <code>\n  daw op '<JSON>'                               以 JSON 发送操作\n\n通用：--project <path>（应用已打开时可省略）、--lang <code>、--by <name>（默认 claude）"
 }
