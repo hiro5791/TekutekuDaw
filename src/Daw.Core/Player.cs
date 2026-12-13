@@ -2,14 +2,18 @@ using NAudio.Wave;
 
 namespace Tekuteku.Daw;
 
-class BufferSource(float[] data) : ISampleProvider
+class BufferSource(float[] initial) : ISampleProvider
 {
     int _pos;
+    volatile float[] data = initial;
+    /// <summary>鳴らしている途中で中身を差し替える（ミキサーで値を変えたとき）。位置はそのまま。</summary>
+    public void Swap(float[] d) => data = d;
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(Synth.SampleRate, 2);
     public int Frame { get => Volatile.Read(ref _pos) / 2; set => _pos = Math.Clamp(value * 2, 0, data.Length); }
 
     public int Read(float[] buffer, int offset, int count)
     {
+        var data = this.data;
         int n = Math.Min(count, data.Length - _pos);
         if (n <= 0) return 0;
         // NAudio はバイト配列を float[] に見せかけて渡してくるので、Array.Copy は使えない
@@ -35,11 +39,42 @@ public class Player : IDisposable
     /// <summary>いま鳴っている位置（拍）。出力の遅れぶんを引いた、おおよその値。</summary>
     public double PositionBeat => _src == null || _tempo == null ? 0 : _tempo.Beat(Math.Max(0, _src.Frame / (double)Synth.SampleRate - 0.1));
 
+    /// <summary>いま鳴らしている曲のメーターの値（トラック・バスの id と "master"）</summary>
+    public Dictionary<string, (float[] L, float[] R)>? Meters { get; private set; }
+    /// <summary>いま聞こえているメーターの区切り</summary>
+    public int MeterBlock => _src == null ? -1 : Math.Max(0, (int)(_src.Frame - 0.1 * Synth.SampleRate)) / Synth.MeterBlock;
+    public List<string> Warnings { get; private set; } = [];
+
+    int _gen;
+
+    /// <summary>鳴らしたまま、曲を作り直した音に差し替える（重いので裏で作る）。</summary>
+    public void Refresh(Project p)
+    {
+        if (_src == null) return;
+        int gen = ++_gen;
+        Task.Run(() =>
+        {
+            try
+            {
+                var r = Synth.RenderFull(p);
+                if (gen != _gen || _src == null) return;
+                _tempo = new TempoMap(p);
+                Meters = r.Meters;
+                _src.Swap(r.Buffer);
+            }
+            catch (Exception) { /* 鳴らし直せないときは前の音のまま */ }
+        });
+    }
+
     public void Play(Project p, double fromBeat = 0)
     {
         Stop();
         LastError = null;
-        var buf = Synth.Render(p);
+        _gen++;
+        var r = Synth.RenderFull(p);
+        var buf = r.Buffer;
+        Meters = r.Meters;
+        Warnings = r.Warnings;
         _tempo = new TempoMap(p);
         double from = _tempo.Seconds(Math.Max(0, fromBeat));
         _src = new BufferSource(buf) { Frame = (int)(from * Synth.SampleRate) };

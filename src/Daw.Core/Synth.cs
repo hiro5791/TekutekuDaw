@@ -35,30 +35,112 @@ public static class Synth
     /// <summary>曲全体をレンダリングする。戻り値は L R L R … の並び。</summary>
     public static float[] Render(Project p)
     {
+        var r = RenderFull(p);
         Warnings.Clear();
+        Warnings.AddRange(r.Warnings);
+        return r.Buffer;
+    }
+
+    /// <summary>メーターの1区切りのフレーム数（約12ミリ秒）</summary>
+    public const int MeterBlock = 512;
+
+    public sealed class RenderResult
+    {
+        public float[] Buffer = [];
+        public List<string> Warnings = [];
+        /// <summary>トラック・バスの id と "master" → 区切りごとの左右のピーク</summary>
+        public Dictionary<string, (float[] L, float[] R)> Meters = [];
+    }
+
+    /// <summary>
+    /// 曲全体を鳴らす。トラックごとに：音を鳴らす → エフェクト → 音量とパン → マスターへ（とセンドでバスへ）。
+    /// バス：エフェクト → 音量とパン → マスターへ。マスター：エフェクト → 音量 → 最後にやわらかく頭を抑える。
+    /// </summary>
+    public static RenderResult RenderFull(Project p)
+    {
+        var res = new RenderResult();
         var tm = new TempoMap(p);
-        int frames = (int)((tm.Seconds(p.NotesEnd) + 2.5) * SampleRate);
-        var buf = new float[frames * 2];
+        double tail = 2.5 + Math.Max(FxTypes.Tail(p.Tracks.SelectMany(t => t.Effects).Concat(p.Buses.SelectMany(b => b.Effects)).Concat(p.Master.Effects), p.Bpm), 0);
+        int frames = (int)((tm.Seconds(p.NotesEnd) + Math.Min(tail, 20)) * SampleRate);
+        var master = new float[frames * 2];
+        var buses = p.Buses.ToDictionary(b => b.Id, _ => (float[]?)null);
         bool anySolo = p.Tracks.Any(t => t.Solo);
         foreach (var t in p.Tracks)
         {
             if (t.Mute || (anySolo && !t.Solo)) continue;
-            double ang = (t.Pan + 1) * Math.PI / 4;
-            float gl = (float)(Math.Cos(ang) * Math.Sqrt(2) * t.Volume);
-            float gr = (float)(Math.Sin(ang) * Math.Sqrt(2) * t.Volume);
+            var buf = new float[frames * 2];
             try
             {
                 var voice = VoiceFor(t, p.BaseDir);
                 foreach (var n in t.Placed())
                 {
                     double s0 = tm.Seconds(n.Start);
-                    voice(n.Pitch, tm.Seconds(n.End) - s0, n.Velocity, buf, (int)(s0 * SampleRate), gl, gr);
+                    voice(n.Pitch, tm.Seconds(n.End) - s0, n.Velocity, buf, (int)(s0 * SampleRate), 1f, 1f);
                 }
             }
-            catch (DawException e) { Warnings.Add($"{t.Name}: {e.Message}"); }
+            catch (DawException e) { res.Warnings.Add($"{t.Name}: {e.Message}"); continue; }
+            ApplyChain(t.Effects, buf, frames, p.Bpm, res.Warnings, t.Name);
+            Fader(buf, frames, t.Volume, t.Pan);
+            res.Meters[t.Id] = Meter(buf, frames);
+            Add(master, buf, 1);
+            foreach (var (busId, amount) in t.Sends)
+            {
+                if (amount <= 0 || !buses.ContainsKey(busId)) continue;
+                Add(buses[busId] ??= new float[frames * 2], buf, (float)amount);
+            }
         }
-        for (int i = 0; i < buf.Length; i++) buf[i] = (float)Math.Tanh(buf[i]);
-        return buf;
+        foreach (var b in p.Buses)
+        {
+            var buf = buses[b.Id];
+            if (buf == null || b.Mute) continue;
+            ApplyChain(b.Effects, buf, frames, p.Bpm, res.Warnings, b.Name);
+            Fader(buf, frames, b.Volume, b.Pan);
+            res.Meters[b.Id] = Meter(buf, frames);
+            Add(master, buf, 1);
+        }
+        ApplyChain(p.Master.Effects, master, frames, p.Bpm, res.Warnings, Loc.T("mix.master"));
+        float mv = (float)p.Master.Volume;
+        for (int i = 0; i < master.Length; i++) master[i] = (float)Math.Tanh(master[i] * mv);
+        res.Meters["master"] = Meter(master, frames);
+        res.Buffer = master;
+        return res;
+    }
+
+    static void ApplyChain(List<Effect> chain, float[] buf, int frames, double bpm, List<string> warn, string owner)
+    {
+        foreach (var e in chain)
+        {
+            if (e.Bypass) continue;
+            try { FxTypes.Create(e, bpm).Process(buf, frames); }
+            catch (DawException ex) { warn.Add($"{owner}: {ex.Message}"); }
+        }
+    }
+
+    /// <summary>音量とパン（定パワー。中央で左右とも音量そのまま）。</summary>
+    static void Fader(float[] buf, int frames, double volume, double pan)
+    {
+        double ang = (Math.Clamp(pan, -1, 1) + 1) * Math.PI / 4;
+        float gl = (float)(Math.Cos(ang) * Math.Sqrt(2) * volume), gr = (float)(Math.Sin(ang) * Math.Sqrt(2) * volume);
+        for (int i = 0; i < frames; i++) { buf[2 * i] *= gl; buf[2 * i + 1] *= gr; }
+    }
+
+    static void Add(float[] dst, float[] src, float amount)
+    {
+        for (int i = 0; i < dst.Length; i++) dst[i] += src[i] * amount;
+    }
+
+    static (float[] L, float[] R) Meter(float[] buf, int frames)
+    {
+        int n = (frames + MeterBlock - 1) / MeterBlock;
+        var l = new float[n]; var r = new float[n];
+        for (int i = 0; i < frames; i++)
+        {
+            int b = i / MeterBlock;
+            float a = Math.Abs(buf[2 * i]), c = Math.Abs(buf[2 * i + 1]);
+            if (a > l[b]) l[b] = a;
+            if (c > r[b]) r[b] = c;
+        }
+        return (l, r);
     }
 
     public delegate void Voice(int pitch, double dur, int vel, float[] buf, int start, float gl, float gr);

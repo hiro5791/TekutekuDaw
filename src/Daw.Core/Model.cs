@@ -78,6 +78,10 @@ public class Track
     /// <summary>サンプラー・SoundFont の設定（Instrument が sample か sf2 のとき）</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SoundSource? Source { get; set; }
+    /// <summary>差しているエフェクト（上から順に通す）</summary>
+    public List<Effect> Effects { get; set; } = [];
+    /// <summary>バスへ送る量（バスの id → 0〜1）。フェーダーのあとから送る</summary>
+    public Dictionary<string, double> Sends { get; set; } = [];
 
     /// <summary>形式1（クリップの無いころ）の音。読み込むときにクリップへ移す。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -152,6 +156,8 @@ public class Project
     public List<ChordEvent> Chords { get; set; } = [];
     public List<TempoChange> Tempos { get; set; } = [];
     public List<TimeSigChange> TimeSigs { get; set; } = [];
+    public List<Bus> Buses { get; set; } = [];
+    public MasterBus Master { get; set; } = new();
 
     public string NewId(string prefix) => prefix + NextId++;
 
@@ -229,6 +235,22 @@ public class Project
     // ---- 探す ----
 
     /// <summary>ID・名前・番号（1始まり）のどれかでトラックを探す。</summary>
+    public Bus FindBus(string? key)
+    {
+        if (string.IsNullOrEmpty(key)) throw new DawException(Loc.T("err.needBus"));
+        return Buses.FirstOrDefault(b => b.Id == key) ?? Buses.FirstOrDefault(b => b.Name == key)
+            ?? throw new DawException(Loc.T("err.noBus", key, string.Join(", ", Buses.Select(b => b.Name))));
+    }
+
+    /// <summary>エフェクトを id で探す。持ち主のリストと、表示用の持ち主の名前も返す。</summary>
+    public (List<Effect> Chain, Effect Fx, string Owner) FindEffect(string? id)
+    {
+        foreach (var t in Tracks) if (t.Effects.FirstOrDefault(e => e.Id == id) is { } f) return (t.Effects, f, t.Name);
+        foreach (var b in Buses) if (b.Effects.FirstOrDefault(e => e.Id == id) is { } f) return (b.Effects, f, b.Name);
+        if (Master.Effects.FirstOrDefault(e => e.Id == id) is { } m) return (Master.Effects, m, Loc.T("mix.master"));
+        throw new DawException(Loc.T("err.noEffect", id ?? ""));
+    }
+
     public Track FindTrack(string? key)
     {
         if (string.IsNullOrEmpty(key)) throw new DawException(Loc.T("err.trackRequired"));
@@ -282,6 +304,9 @@ public class Project
             t.Notes = null;
         }
         Markers ??= []; Chords ??= []; Tempos ??= []; TimeSigs ??= [];
+        Buses ??= []; Master ??= new(); Master.Effects ??= [];
+        foreach (var t in Tracks) { t.Effects ??= []; t.Sends ??= []; }
+        foreach (var b in Buses) b.Effects ??= [];
         Format = CurrentFormat;
     }
 }

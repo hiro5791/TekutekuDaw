@@ -68,6 +68,9 @@ public class Session
         if (File.Exists(path)) throw new DawException(Loc.T("err.exists", path));
         var p = new Project { Title = title, Bpm = bpm };
         if (withTrack) p.Tracks.Add(new Track { Id = p.NewId("t"), Name = Loc.T("track.melody"), Instrument = "lead" });
+        // 最初からリバーブとディレイのバスを用意しておく（センドで送るだけで使える）
+        p.Buses.Add(new Bus { Id = p.NewId("b"), Name = Loc.T("bus.reverb"), Effects = [new Effect { Id = p.NewId("f"), Type = "reverb", Params = { ["mix"] = 1 } }] });
+        p.Buses.Add(new Bus { Id = p.NewId("b"), Name = Loc.T("bus.delay"), Effects = [new Effect { Id = p.NewId("f"), Type = "delay", Params = { ["mix"] = 1 } }] });
         var s = new Session(path, p);
         s.Save();
         return s;
@@ -734,12 +737,126 @@ public class Session
                 return Loc.T("op.setSoundFont", t.Name, pr.Name, pr.Bank, pr.Preset);
             }
 
+            // ミキサー
+            case "addEffect":
+            {
+                var (chain, owner, isBus) = Chain(p, o);
+                string type = J.Str(o, "type") ?? throw Missing("type");
+                var ft = FxTypes.Find(type) ?? throw new DawException(Loc.T("err.fxType", type, string.Join(" ", FxTypes.All.Select(t => t.Name))));
+                var e = new Effect { Id = p.NewId("f"), Type = ft.Name };
+                // バスに差すリバーブ・ディレイ・コーラスは、元の音を混ぜない（トラックの音はそのまま別に鳴っているため）
+                if (isBus && ft.Name is "reverb" or "delay" or "chorus") e.Params["mix"] = 1;
+                SetParams(e, o["params"] as JsonObject, null);
+                int idx = J.Num(o, "index") is { } ix ? Math.Clamp((int)ix - 1, 0, chain.Count) : chain.Count;
+                chain.Insert(idx, e);
+                return Loc.T("op.addEffect", owner, Loc.T("fx." + ft.Name), e.Id);
+            }
+            case "setEffect":
+            {
+                var (_, e, owner) = p.FindEffect(J.Str(o, "effect"));
+                var changes = new List<string>();
+                SetParams(e, o["params"] as JsonObject, changes);
+                if (J.Bool(o, "bypass") is { } bp) { e.Bypass = bp; changes.Add(Loc.T(bp ? "chg.bypass" : "chg.unbypass")); }
+                if (changes.Count == 0) throw new DawException(Loc.T("err.noChanges"));
+                return Loc.T("op.setEffect", owner, Loc.T("fx." + e.Type), string.Join(", ", changes));
+            }
+            case "removeEffect":
+            {
+                var (chain, e, owner) = p.FindEffect(J.Str(o, "effect"));
+                chain.Remove(e);
+                return Loc.T("op.removeEffect", owner, Loc.T("fx." + e.Type));
+            }
+            case "moveEffect":
+            {
+                var (chain, e, owner) = p.FindEffect(J.Str(o, "effect"));
+                int idx = Math.Clamp((int)(J.Num(o, "index") ?? throw Missing("index")), 1, chain.Count);
+                chain.Remove(e);
+                chain.Insert(idx - 1, e);
+                return Loc.T("op.moveEffect", owner, Loc.T("fx." + e.Type), idx);
+            }
+            case "addBus":
+            {
+                string name = J.Str(o, "name") ?? Loc.T("bus.default", p.Buses.Count + 1);
+                if (p.Buses.Any(b => b.Name == name)) throw new DawException(Loc.T("err.busExists", name));
+                var bus = new Bus { Id = p.NewId("b"), Name = name };
+                if (J.Str(o, "type") is { } type)
+                {
+                    var ft = FxTypes.Find(type) ?? throw new DawException(Loc.T("err.fxType", type, string.Join(" ", FxTypes.All.Select(t => t.Name))));
+                    var e = new Effect { Id = p.NewId("f"), Type = ft.Name };
+                    if (ft.Name is "reverb" or "delay" or "chorus") e.Params["mix"] = 1;
+                    bus.Effects.Add(e);
+                }
+                p.Buses.Add(bus);
+                return Loc.T("op.addBus", name);
+            }
+            case "setBus":
+            {
+                var bus = p.FindBus(J.Str(o, "bus"));
+                var changes = new List<string>();
+                if (J.Str(o, "name") is { } name)
+                {
+                    if (p.Buses.Any(x => x != bus && x.Name == name)) throw new DawException(Loc.T("err.busExists", name));
+                    changes.Add(Loc.T("chg.name", name)); bus.Name = name;
+                }
+                if (J.Num(o, "volume") is { } vol) { bus.Volume = Math.Clamp(vol, 0, 1.5); changes.Add(Loc.T("chg.volume", Loc.N(bus.Volume))); }
+                if (J.Num(o, "pan") is { } pan) { bus.Pan = Math.Clamp(pan, -1, 1); changes.Add(Loc.T("chg.pan", Loc.N(bus.Pan))); }
+                if (J.Bool(o, "mute") is { } mute) { bus.Mute = mute; changes.Add(Loc.T(mute ? "chg.mute" : "chg.unmute")); }
+                if (changes.Count == 0) throw new DawException(Loc.T("err.noChanges"));
+                return Loc.T("op.setBus", bus.Name, string.Join(", ", changes));
+            }
+            case "removeBus":
+            {
+                var bus = p.FindBus(J.Str(o, "bus"));
+                p.Buses.Remove(bus);
+                foreach (var t in p.Tracks) t.Sends.Remove(bus.Id);
+                return Loc.T("op.removeBus", bus.Name);
+            }
+            case "setSend":
+            {
+                var t = p.FindTrack(J.Str(o, "track"));
+                var bus = p.FindBus(J.Str(o, "bus"));
+                double lvl = Math.Clamp(J.Num(o, "level") ?? throw Missing("level"), 0, 1.5);
+                if (lvl <= 0) t.Sends.Remove(bus.Id); else t.Sends[bus.Id] = lvl;
+                return Loc.T("op.setSend", t.Name, bus.Name, Loc.N(lvl));
+            }
+            case "setMaster":
+            {
+                double vol = Math.Clamp(J.Num(o, "volume") ?? throw Missing("volume"), 0, 1.5);
+                p.Master.Volume = vol;
+                return Loc.T("op.setMaster", Loc.N(vol));
+            }
+
             default:
                 throw new DawException(Loc.T("err.unknownOp", kind));
         }
     }
 
     // ---- 下請け ----
+
+    /// <summary>エフェクトを差す先：track・bus・master のどれか。</summary>
+    static (List<Effect> Chain, string Owner, bool IsBus) Chain(Project p, JsonObject o)
+    {
+        if (J.Bool(o, "master") == true) return (p.Master.Effects, Loc.T("mix.master"), true);
+        if (J.Str(o, "bus") is { } b) { var bus = p.FindBus(b); return (bus.Effects, bus.Name, true); }
+        var t = p.FindTrack(J.Str(o, "track"));
+        return (t.Effects, t.Name, false);
+    }
+
+    static void SetParams(Effect e, JsonObject? prm, List<string>? changes)
+    {
+        if (prm == null) return;
+        var ft = FxTypes.Find(e.Type)!;
+        foreach (var (name, val) in prm)
+        {
+            var info = ft.Param(name) ?? throw new DawException(Loc.T("err.fxParam", name, Loc.T("fx." + ft.Name), string.Join(" ", ft.Params.Select(x => x.Name))));
+            if (val == null) { e.Params.Remove(info.Name); changes?.Add($"{info.Name}=" + FxTypes.Format(info, info.Default)); continue; }
+            double v = val is JsonValue jv && jv.TryGetValue(out string? str) ? FxTypes.ParseValue(info, str) : J.ToNum(val, info.Name);
+            if (v < info.Min - 1e-9 || v > info.Max + 1e-9) throw new DawException(Loc.T("err.paramRange", info.Name, Loc.N(info.Min), Loc.N(info.Max)));
+            if (info.Choices != null) v = Math.Round(v);
+            if (Math.Abs(v - info.Default) < 1e-9) e.Params.Remove(info.Name); else e.Params[info.Name] = v;
+            changes?.Add($"{info.Name}=" + FxTypes.Format(info, v));
+        }
+    }
 
     /// <summary>曲のフォルダの中なら相対パス、外なら絶対パスで覚える。</summary>
     string StorePath(string full)

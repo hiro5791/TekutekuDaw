@@ -32,6 +32,9 @@ public partial class MainWindow : Window
     string? _trackId;
     double _cursor;
     string _view = "arrange";
+    MixerView _mixer = null!;
+    readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    Project? _preview;
 
     public MainWindow(string path)
     {
@@ -66,6 +69,15 @@ public partial class MainWindow : Window
         Arrange.ClipOpenRequested += (t, c) => { _trackId = t.Id; SetView("roll"); Reveal(c.Start); };
         Arrange.ClipMenuRequested += ShowClipMenu;
 
+        _mixer = new MixerView(MixerPanel, this)
+        {
+            Apply = Apply,
+            SelectTrack = id => { _trackId = id; RefreshAll(); },
+            Preview = p => { _preview = p; if (_player.IsPlaying) _player.Refresh(p ?? CloneSong()); },
+        };
+        _refreshTimer.Tick += (_, _) => { _refreshTimer.Stop(); if (_player.IsPlaying) _player.Refresh(_preview ?? CloneSong()); };
+        // 再生中に曲を変えたら、少し待ってから鳴らし直す（ミキサーの変更をその場で聞ける）
+        Session.Changed += () => { if (_player.IsPlaying) { _refreshTimer.Stop(); _refreshTimer.Start(); } };
         Session.Changed += RefreshAll;
         Loc.Changed += ApplyLanguage;
         _player.Stopped += () => Dispatcher.BeginInvoke(UpdatePlayState);
@@ -100,6 +112,7 @@ public partial class MainWindow : Window
         LanguageLabel.Text = Loc.T("ui.language");
         ArrangeTab.Content = Loc.T("ui.viewArrange");
         RollTab.Content = Loc.T("ui.viewRoll");
+        MixerTab.Content = Loc.T("ui.viewMixer");
         TrackLabel.Text = Loc.T("ui.track");
         AddTrackBtn.Content = Loc.T("ui.addTrack");
         InstrumentLabel.Text = Loc.T("ui.instrument");
@@ -150,7 +163,8 @@ public partial class MainWindow : Window
         InstrumentCombo.SelectedIndex = sel == null ? -1 : Array.IndexOf(Synth.AllKinds, sel.Instrument);
         InstrumentCombo.IsEnabled = sel != null;
         SoundBtn.IsEnabled = sel != null && sel.Instrument != "drums";
-        LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T(_view == "arrange" ? "ui.hintArrange" : sel?.IsDrums == true ? "ui.hintDrums" : "ui.hint");
+        LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T(_view == "mixer" ? "ui.hintMixer" : _view == "arrange" ? "ui.hintArrange" : sel?.IsDrums == true ? "ui.hintDrums" : "ui.hint");
+        if (_view == "mixer") _mixer.Build(p, _trackId);
 
         HistoryList.ItemsSource = Session.History.Reverse()
             .Select(e => new HistoryRow(
@@ -190,8 +204,10 @@ public partial class MainWindow : Window
         _view = view;
         ArrangeView.Visibility = view == "arrange" ? Visibility.Visible : Visibility.Collapsed;
         RollView.Visibility = view == "roll" ? Visibility.Visible : Visibility.Collapsed;
+        MixerView.Visibility = view == "mixer" ? Visibility.Visible : Visibility.Collapsed;
         ArrangeTab.IsChecked = view == "arrange";
         RollTab.IsChecked = view == "roll";
+        MixerTab.IsChecked = view == "mixer";
         RefreshAll();
     }
 
@@ -222,6 +238,7 @@ public partial class MainWindow : Window
     {
         if (_player.IsPlaying) return;
         _timer.Stop();
+        _mixer.UpdateMeters(null, -1);
         RollPlayhead.Visibility = Visibility.Collapsed;
         ArrPlayhead.Visibility = Visibility.Collapsed;
     }
@@ -229,6 +246,7 @@ public partial class MainWindow : Window
     void UpdatePlayhead()
     {
         if (!_player.IsPlaying) { UpdatePlayState(); return; }
+        if (_view == "mixer") _mixer.UpdateMeters(_player.Meters, _player.MeterBlock);
         double beat = _player.PositionBeat;
         double xr = Roll.Layout.X(beat), xa = Arrange.Layout.X(beat);
         RollPlayhead.Margin = new Thickness(xr, 0, 0, 0);
@@ -243,7 +261,7 @@ public partial class MainWindow : Window
     public double Play(double? fromBeat = null)
     {
         _player.Play(Session.Project, fromBeat ?? _cursor);
-        if (Synth.Warnings.Count > 0) StatusText.Text = Loc.T("msg.renderWarn", string.Join(" / ", Synth.Warnings));
+        if (_player.Warnings.Count > 0) StatusText.Text = Loc.T("msg.renderWarn", string.Join(" / ", _player.Warnings));
         RollPlayhead.Visibility = Visibility.Visible;
         ArrPlayhead.Visibility = Visibility.Visible;
         _timer.Start();
@@ -317,11 +335,11 @@ public partial class MainWindow : Window
             case "/view":
             {
                 string v = body["view"]?.ToString() ?? _view;
-                if (v is not ("arrange" or "roll")) throw new DawException(Loc.T("cli.viewKind"));
+                if (v is not ("arrange" or "roll" or "mixer")) throw new DawException(Loc.T("cli.viewKind"));
                 if (body["track"] is JsonNode tr) _trackId = Session.Project.FindTrack(tr.ToString()).Id;
                 SetView(v);
                 if (body["at"] is JsonNode at) Reveal(Pos(at));
-                return Ok(Loc.T(v == "arrange" ? "ui.viewArrange" : "ui.viewRoll"));
+                return Ok(Loc.T(v == "arrange" ? "ui.viewArrange" : v == "mixer" ? "ui.viewMixer" : "ui.viewRoll"));
             }
             case "/cursor":
                 SetCursor(body["at"] is JsonNode a ? Pos(a) : throw new DawException(Loc.T("err.missing", "at")));
@@ -367,6 +385,14 @@ public partial class MainWindow : Window
     void Redo_Click(object sender, RoutedEventArgs e) => Try(() => Session.Redo());
     void ArrangeTab_Click(object sender, RoutedEventArgs e) => SetView("arrange");
     void RollTab_Click(object sender, RoutedEventArgs e) => SetView("roll");
+    void MixerTab_Click(object sender, RoutedEventArgs e) => SetView("mixer");
+
+    Project CloneSong()
+    {
+        var c = ProjectIO.FromJson(ProjectIO.ToJson(Session.Project));
+        c.BaseDir = Session.Project.BaseDir;
+        return c;
+    }
 
     void AddTrack_Click(object sender, RoutedEventArgs e)
     {

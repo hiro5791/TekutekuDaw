@@ -57,7 +57,8 @@
         <!-- 2段目：画面の切り替えと、選んだトラックの編集 -->
         <WrapPanel DockPanel.Dock="Top" Margin="8,2,8,2">
             <ToggleButton x:Name="ArrangeTab" Click="ArrangeTab_Click" />
-            <ToggleButton x:Name="RollTab" Click="RollTab_Click" Margin="0,0,10,4" />
+            <ToggleButton x:Name="RollTab" Click="RollTab_Click" />
+            <ToggleButton x:Name="MixerTab" Click="MixerTab_Click" Margin="0,0,10,4" />
             <TextBlock x:Name="TrackLabel" Style="{StaticResource Label}" />
             <ComboBox x:Name="TrackCombo" SelectionChanged="TrackCombo_Changed" MinWidth="120" Margin="0,0,6,4" />
             <Button x:Name="AddTrackBtn" Click="AddTrack_Click" />
@@ -117,6 +118,10 @@
                     </Grid>
                 </ScrollViewer>
             </Grid>
+            <!-- ミキサー -->
+            <ScrollViewer x:Name="MixerView" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel x:Name="MixerPanel" Orientation="Horizontal" />
+            </ScrollViewer>
             <!-- ピアノロール -->
             <Grid x:Name="RollView" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>

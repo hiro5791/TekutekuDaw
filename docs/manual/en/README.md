@@ -108,6 +108,22 @@ The Sound list on the second row changes the selected track's sound.
 
 Tracks whose file can't be found are skipped, and the bottom row tells you so.
 
+## Mixer
+
+![Mixer](images/mixer.png)
+
+Mixer on the second row shows every track's volume, pan and effects in one place. Tracks, buses and the master appear as vertical strips from left to right.
+
+- **Fader**: the vertical slider is the volume, shown in dB below it. The meter beside it shows the level during playback; it turns yellow near 0 dB and red when it is about to go over.
+- **Pan**: where the sound sits between left and right.
+- **M / S**: mute and solo.
+- **Effects**: add one with "+ Effect". Sound passes through them from top to bottom. Click an effect's name to open its settings; move the controls during playback to hear the change right away. Right-click to turn it on or off, reorder it or remove it.
+  - EQ (bass, mid and treble), Compressor (evens out loud and soft parts), Reverb (room sound), Delay (echo), Chorus (thickens by wobbling the pitch slightly), Drive (distortion), Filter (cuts highs or lows), Limiter (stops the level at a ceiling so it doesn't clip; best on the master).
+- **Buses and sends**: a new song starts with a "Reverb" bus and a "Delay" bus. Raise a track's "→ Reverb" slider to send that track to the reverb as well. Several tracks can share the same reverb this way. "+ Bus" adds more.
+- **Master**: where everything ends up. A limiter here keeps exported audio from clipping.
+
+Double-click a slider to reset it. Changes made in the mixer during playback are heard a moment later.
+
 ## Chord track and accompaniment
 
 The purple strip in the timeline header is the chord track. Writing the song's chords here lets you see the current chord while you write a melody.
@@ -189,6 +205,9 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 | `daw sound --track Melody --attack 0.2 --cutoff 1500` | Adjust a built-in sound (`--reset` undoes it) |
 | `daw sample --track Voice --file voice.wav --root C4` | Play a track with an audio file |
 | `daw soundfont --track Piano --file GM.sf2 --preset 0` | Use a SoundFont preset (`--name Piano` picks by name) |
+| `daw mixer` | Show volume, pan, effects and sends |
+| `daw add-effect --track Vocal --type reverb --mix 0.2` | Add an effect (`--master` for the master) |
+| `daw send --track Piano --bus Reverb --level 0.3` | Send to the reverb bus |
 | `daw export wav song.wav` | Export a WAV file |
 
 When the app has the same song open, commands go through the app and the changes appear on screen right away. Otherwise the command edits the song file directly.

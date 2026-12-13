@@ -107,9 +107,9 @@ static class Program
             return;
         }
 
-        if (cmd is "soundfont-list" or "sounds")
+        if (cmd is "soundfont-list" or "sounds" or "effects")
         {
-            if (cmd == "sounds") PrintSounds(); else ListSoundFont();
+            if (cmd == "sounds") PrintSounds(); else if (cmd == "effects") PrintEffects(); else ListSoundFont();
             return;
         }
 
@@ -141,6 +141,53 @@ static class Program
                 Op(o);
                 break;
             }
+
+            // ミキサー
+            case "mixer": PrintMixer(GetProject()); break;
+            case "add-effect":
+            {
+                var o = new JsonObject { ["op"] = "addEffect", ["type"] = Need("type") };
+                Target(o);
+                if (Opt("index") is { } ix) o["index"] = D(ix);
+                var prm = FxParams(Need("type"));
+                if (prm.Count > 0) o["params"] = prm;
+                Op(o);
+                break;
+            }
+            case "set-effect":
+            {
+                string id = Arg(1, "<effect>");
+                var (_, fx, _) = GetProject().FindEffect(id);
+                var o = new JsonObject { ["op"] = "setEffect", ["effect"] = id };
+                if (Has("bypass")) o["bypass"] = Opt("bypass") != "false";
+                if (Has("on")) o["bypass"] = false;
+                var prm = FxParams(fx.Type);
+                if (prm.Count > 0) o["params"] = prm;
+                Op(o);
+                break;
+            }
+            case "remove-effect": Op(new JsonObject { ["op"] = "removeEffect", ["effect"] = Arg(1, "<effect>") }); break;
+            case "move-effect": Op(new JsonObject { ["op"] = "moveEffect", ["effect"] = Arg(1, "<effect>"), ["index"] = D(Need("to")) }); break;
+            case "add-bus":
+            {
+                var o = new JsonObject { ["op"] = "addBus" };
+                if (Opt("name") is { } n) o["name"] = n;
+                if (Opt("type") is { } ty) o["type"] = ty;
+                Op(o);
+                break;
+            }
+            case "set-bus":
+            {
+                var o = new JsonObject { ["op"] = "setBus", ["bus"] = Need("bus") };
+                foreach (string k in new[] { "name", "volume", "pan", "mute" })
+                    if (Opt(k) is { } v) o[k] = v;
+                if (Has("unmute")) o["mute"] = false;
+                Op(o);
+                break;
+            }
+            case "remove-bus": Op(new JsonObject { ["op"] = "removeBus", ["bus"] = Need("bus") }); break;
+            case "send": Op(new JsonObject { ["op"] = "setSend", ["track"] = Need("track"), ["bus"] = Need("bus"), ["level"] = D(Need("level")) }); break;
+            case "master": Op(new JsonObject { ["op"] = "setMaster", ["volume"] = D(Need("volume")) }); break;
 
             // 音色
             case "sound":
@@ -396,7 +443,7 @@ static class Program
             case "view":
             {
                 RequireApp();
-                var o = new JsonObject { ["view"] = Arg(1, "arrange|roll") };
+                var o = new JsonObject { ["view"] = Arg(1, "arrange|roll|mixer") };
                 if (OptPos("at") is { } at) o["at"] = at;
                 if (Opt("track") is { } tr) o["track"] = tr;
                 Console.WriteLine(Post("/view", o)["message"]);
@@ -573,6 +620,70 @@ static class Program
         foreach (var pr in sf.Presets)
             if (find == null || pr.Name.Contains(find, StringComparison.OrdinalIgnoreCase))
                 Console.WriteLine($"{pr.Bank,3}:{pr.Preset,-3}  {pr.Name}");
+    }
+
+    static readonly HashSet<string> NotFxParam = ["project", "lang", "by", "track", "bus", "master", "type", "index", "bypass", "on", "to", "name"];
+
+    /// <summary>--track・--bus・--master のどれかを操作に入れる。</summary>
+    static void Target(JsonObject o)
+    {
+        if (Has("master")) o["master"] = true;
+        else if (Opt("bus") is { } b) o["bus"] = b;
+        else o["track"] = Need("track");
+    }
+
+    /// <summary>エフェクトの項目（--mix 0.3 など）を集める。default と書くと既定に戻す。</summary>
+    static JsonObject FxParams(string type)
+    {
+        var ft = FxTypes.Find(type) ?? throw new DawException(Loc.T("err.fxType", type, string.Join(" ", FxTypes.All.Select(t => t.Name))));
+        var prm = new JsonObject();
+        foreach (var (k, v) in _opt)
+        {
+            if (NotFxParam.Contains(k)) continue;
+            var info = ft.Param(k) ?? throw new DawException(Loc.T("err.fxParam", k, Loc.T("fx." + ft.Name), string.Join(" ", ft.Params.Select(x => x.Name))));
+            prm[info.Name] = v is "default" or "preset" ? null : FxTypes.ParseValue(info, v);
+        }
+        return prm;
+    }
+
+    static string FxLine(Effect e)
+    {
+        var ft = FxTypes.Find(e.Type);
+        string ps = ft == null ? "" : string.Join(" ", ft.Params.Where(x => e.Params.ContainsKey(x.Name)).Select(x => $"{x.Name}={FxTypes.Format(x, e.Params[x.Name])}"));
+        return $"[{e.Id}] {e.Type}{(e.Bypass ? " (" + Loc.T("mix.bypassed") + ")" : "")}{(ps.Length > 0 ? "  " + ps : "")}";
+    }
+
+    static void PrintMixer(Project p)
+    {
+        static string Db(double v) => v <= 0 ? "-∞ dB" : $"{20 * Math.Log10(v):+0.0;-0.0;0.0} dB";
+        foreach (var t in p.Tracks)
+        {
+            string flags = (t.Mute ? " M" : "") + (t.Solo ? " S" : "");
+            Console.WriteLine($"{Loc.T("mix.track")}「{t.Name}」 {Loc.T("mix.volume")} {Loc.N(t.Volume)} ({Db(t.Volume)})  {Loc.T("mix.pan")} {Loc.N(t.Pan)}{flags}");
+            foreach (var e in t.Effects) Console.WriteLine("    " + FxLine(e));
+            foreach (var (bid, lvl) in t.Sends)
+                Console.WriteLine($"    → {p.Buses.FirstOrDefault(b => b.Id == bid)?.Name ?? bid} {Loc.N(lvl)}");
+        }
+        foreach (var b in p.Buses)
+        {
+            Console.WriteLine($"{Loc.T("mix.bus")}「{b.Name}」({b.Id}) {Loc.T("mix.volume")} {Loc.N(b.Volume)} ({Db(b.Volume)})  {Loc.T("mix.pan")} {Loc.N(b.Pan)}{(b.Mute ? " M" : "")}");
+            foreach (var e in b.Effects) Console.WriteLine("    " + FxLine(e));
+        }
+        Console.WriteLine($"{Loc.T("mix.master")} {Loc.T("mix.volume")} {Loc.N(p.Master.Volume)} ({Db(p.Master.Volume)})");
+        foreach (var e in p.Master.Effects) Console.WriteLine("    " + FxLine(e));
+    }
+
+    static void PrintEffects()
+    {
+        foreach (var ft in FxTypes.All)
+        {
+            Console.WriteLine($"{ft.Name}  {Loc.T("fx." + ft.Name)}");
+            foreach (var x in ft.Params)
+            {
+                string range = x.Choices != null ? string.Join(" | ", x.Choices) : $"{Loc.N(x.Min)}〜{Loc.N(x.Max)}";
+                Console.WriteLine($"  --{x.Name,-10} {range,-16} {Loc.T("cli.default")} {FxTypes.Format(x, x.Default),-10} {Loc.T("fxp." + x.Name)}");
+            }
+        }
     }
 
     static void PrintSounds()
