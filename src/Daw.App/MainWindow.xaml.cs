@@ -156,7 +156,11 @@ public partial class MainWindow : Window
         var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
+        {
+            // 右から左の言語では画面全体が鏡像で組まれているので、写すときに左右を戻す
+            if (FlowDirection == FlowDirection.RightToLeft) dc.PushTransform(new ScaleTransform(-1, 1, root.ActualWidth / 2, 0));
             dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+        }
         bmp.Render(dv);
         PianoRollPainter.SavePng(bmp, path);
     }
