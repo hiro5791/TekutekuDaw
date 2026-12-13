@@ -1,0 +1,82 @@
+<Window x:Class="Tekuteku.Daw.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Tekuteku.Daw.App"
+        Width="1280" Height="760" MinWidth="720" MinHeight="420"
+        FontFamily="Yu Gothic UI, Segoe UI" FontSize="13" Background="#F4F6F8">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Margin" Value="0,0,6,4" />
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Margin" Value="0,0,10,4" />
+            <Setter Property="MinWidth" Value="96" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,4,4" />
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="8,8,8,2">
+            <Button x:Name="PlayBtn" Click="Play_Click" FontWeight="Bold" />
+            <Button x:Name="StopBtn" Click="Stop_Click" />
+            <TextBlock x:Name="TempoLabel" Style="{StaticResource Label}" Margin="8,0,4,4" />
+            <TextBox x:Name="TempoBox" Width="52" Margin="0,0,10,4" VerticalContentAlignment="Center"
+                     LostFocus="TempoBox_Commit" KeyDown="TempoBox_KeyDown" />
+            <TextBlock x:Name="TrackLabel" Style="{StaticResource Label}" />
+            <ComboBox x:Name="TrackCombo" SelectionChanged="TrackCombo_Changed" MinWidth="130" Margin="0,0,6,4" />
+            <Button x:Name="AddTrackBtn" Click="AddTrack_Click" />
+            <TextBlock x:Name="InstrumentLabel" Style="{StaticResource Label}" Margin="4,0,4,4" />
+            <ComboBox x:Name="InstrumentCombo" SelectionChanged="InstrumentCombo_Changed" />
+            <TextBlock x:Name="LengthLabel" Style="{StaticResource Label}" />
+            <ComboBox x:Name="LengthCombo" SelectionChanged="LengthCombo_Changed" />
+            <Button x:Name="UndoBtn" Click="Undo_Click" />
+            <Button x:Name="RedoBtn" Click="Redo_Click" />
+            <Button x:Name="WavBtn" Click="ExportWav_Click" Margin="8,0,6,4" />
+            <Button x:Name="MidiBtn" Click="ExportMidi_Click" />
+            <TextBlock x:Name="LanguageLabel" Style="{StaticResource Label}" Margin="8,0,4,4" />
+            <ComboBox x:Name="LanguageCombo" SelectionChanged="LanguageCombo_Changed" MinWidth="120" />
+        </WrapPanel>
+        <Border DockPanel.Dock="Bottom" Background="#E7EBEF" Padding="8,4">
+            <DockPanel>
+                <TextBlock x:Name="ApiText" DockPanel.Dock="Right" Foreground="#4B5563" Margin="12,0,0,0" />
+                <TextBlock x:Name="StatusText" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Right" Width="270" Background="White" BorderBrush="#D5DAE0" BorderThickness="1,1,0,1">
+            <DockPanel>
+                <TextBlock x:Name="HistoryLabel" DockPanel.Dock="Top" FontWeight="Bold" Margin="8,6" />
+                <TextBlock x:Name="LegendText" DockPanel.Dock="Bottom" Margin="8,6" Foreground="#4B5563" TextWrapping="Wrap" />
+                <ListBox x:Name="HistoryList" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+        <!-- ピアノロールは、右から左に書く言語でも左から右のままにする -->
+        <Grid x:Name="RollArea" FlowDirection="LeftToRight" Background="White">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="56" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ScrollViewer x:Name="KeysScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False" Margin="0,0,0,17">
+                <local:KeysControl x:Name="Keys" />
+            </ScrollViewer>
+            <ScrollViewer x:Name="RollScroll" Grid.Column="1" VerticalScrollBarVisibility="Visible"
+                          HorizontalScrollBarVisibility="Visible" ScrollChanged="RollScroll_Changed" Focusable="False">
+                <Grid>
+                    <local:PianoRollControl x:Name="Roll" />
+                    <Rectangle x:Name="Playhead" Width="2" Fill="#DC2626" HorizontalAlignment="Left" Visibility="Collapsed"
+                               IsHitTestVisible="False" />
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>

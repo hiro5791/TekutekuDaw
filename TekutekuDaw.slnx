@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Daw.App/Daw.App.csproj" />
+    <Project Path="src/Daw.Cli/Daw.Cli.csproj" />
+    <Project Path="src/Daw.Core/Daw.Core.csproj" />
+  </Folder>
+</Solution>

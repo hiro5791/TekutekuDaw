@@ -1,0 +1,71 @@
+using NAudio.Wave;
+
+namespace Tekuteku.Daw;
+
+class BufferSource(float[] data) : ISampleProvider
+{
+    int _pos;
+    public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(Synth.SampleRate, 2);
+    public int Frame { get => Volatile.Read(ref _pos) / 2; set => _pos = Math.Clamp(value * 2, 0, data.Length); }
+
+    public int Read(float[] buffer, int offset, int count)
+    {
+        int n = Math.Min(count, data.Length - _pos);
+        if (n <= 0) return 0;
+        // NAudio はバイト配列を float[] に見せかけて渡してくるので、Array.Copy は使えない
+        for (int i = 0; i < n; i++) buffer[offset + i] = data[_pos + i];
+        _pos += n;
+        return n;
+    }
+}
+
+/// <summary>PC のスピーカーから鳴らす。</summary>
+public class Player : IDisposable
+{
+    WaveOutEvent? _out;
+    BufferSource? _src;
+    double _spb = 0.5;
+
+    public event Action? Stopped;
+    public bool IsPlaying => _out?.PlaybackState == PlaybackState.Playing;
+    public double DurationSec { get; private set; }
+    /// <summary>再生中に音声デバイスで起きたエラー（無ければ null）。</summary>
+    public string? LastError { get; private set; }
+
+    /// <summary>いま鳴っている位置（拍）。出力の遅れぶんを引いた、おおよその値。</summary>
+    public double PositionBeat => _src == null ? 0 : Math.Max(0, (_src.Frame / (double)Synth.SampleRate - 0.1) / _spb);
+
+    public void Play(Project p, double fromBeat = 0)
+    {
+        Stop();
+        LastError = null;
+        var buf = Synth.Render(p);
+        _spb = 60.0 / p.Bpm;
+        _src = new BufferSource(buf) { Frame = (int)(Math.Max(0, fromBeat) * _spb * Synth.SampleRate) };
+        DurationSec = buf.Length / 2.0 / Synth.SampleRate - Math.Max(0, fromBeat) * _spb;
+        var o = new WaveOutEvent { DesiredLatency = 100 };
+        o.PlaybackStopped += (_, e) => { if (e.Exception != null) LastError = e.Exception.Message; Stopped?.Invoke(); };
+        o.Init(_src);
+        o.Play();
+        _out = o;
+    }
+
+    public void Stop()
+    {
+        var o = _out;
+        _out = null;
+        if (o == null) return;
+        o.Stop();
+        o.Dispose();
+    }
+
+    public static void Preview(string instrument, int pitch)
+    {
+        var o = new WaveOutEvent { DesiredLatency = 80 };
+        o.PlaybackStopped += (_, _) => o.Dispose();
+        o.Init(new BufferSource(Synth.RenderNote(instrument, pitch, 0.3)));
+        o.Play();
+    }
+
+    public void Dispose() => Stop();
+}
