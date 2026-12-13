@@ -1,6 +1,6 @@
 {
-  "_comment": "Partner Center で予約したアプリの Name と Publisher（製品の管理 > 製品 ID）。予約前は仮の値で、Store には出せない。",
-  "name": "Hiroyura.TekutekuDAW.Local",
+  "_comment": "Partner Center で予約した Tekuteku DAW（Store ID 9MTWLL1QJK17、2026-12-13 予約）の製品 ID の値。https://apps.microsoft.com/detail/9MTWLL1QJK17",
+  "name": "9B6C9F60.TekutekuDAW",
   "publisher": "CN=E5A55C73-7E5B-4BF9-B37E-C562F23A3A5E",
   "publisherDisplayName": "Hiroyura",
   "displayName": "Tekuteku DAW"
