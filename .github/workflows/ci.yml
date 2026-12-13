@@ -33,3 +33,58 @@ jobs:
       - name: Portable build
         shell: pwsh
         run: ./build/publish.ps1 -Distro Portable -Arch x64
+
+  # Store 版（MSIX）：使い捨ての証明書で署名してランナーに入れ、起動・daw の別名・MCP・削除を確かめる（ランナーでだけ行う）
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install markdown
+      - name: Build the MSIX
+        shell: pwsh
+        run: ./build/publish.ps1 -Distro Msix -Arch x64
+      - name: Sign with a throwaway certificate, install, check, uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $id = Get-Content build/store/identity.json -Raw | ConvertFrom-Json
+          $msix = (Get-ChildItem artifacts/Msix/x64 -Filter *.msix | Select-Object -First 1).FullName
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $id.publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          $pass = ConvertTo-SecureString -String 'throwaway' -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath test.pfx -Password $pass | Out-Null
+          Export-Certificate -Cert $cert -FilePath test.cer | Out-Null
+          Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          & $signtool.FullName sign /fd SHA256 /f test.pfx /p throwaway $msix
+          if ($LASTEXITCODE -ne 0) { throw 'signtool failed' }
+          Add-AppxPackage $msix
+          $pkg = Get-AppxPackage $id.name
+          if (-not $pkg) { throw 'the package was not installed' }
+
+          # daw の別名（どのフォルダからでも daw で呼べる）
+          $daw = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\daw.exe'
+          & $daw new check --dir "$env:RUNNER_TEMP\songs"
+          if ($LASTEXITCODE -ne 0) { throw 'daw (alias) failed' }
+          # MCP サーバー（daw mcp）が道具を動かせる
+          $req = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"daw","arguments":{"args":["help"]}}}'
+          $res = $req | & $daw mcp
+          if (-not ($res -match '"isError":\s*false')) { throw "daw mcp did not answer: $res" }
+
+          # スタートメニューの項目から起動する
+          Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
+          Start-Sleep -Seconds 10
+          $p = Get-Process TekutekuDaw -ErrorAction SilentlyContinue
+          if (-not $p) { throw 'the Store version did not start' }
+          if ($p[0].Path -notlike "*WindowsApps*") { throw "started from an unexpected place: $($p[0].Path)" }
+          $p | Stop-Process -Force
+
+          Remove-AppxPackage $pkg.PackageFullName
+          if (Get-AppxPackage $id.name) { throw 'the package was not removed' }
