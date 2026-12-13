@@ -56,7 +56,12 @@ public abstract class TimelineControl : FrameworkElement
         {
             var ch = p.ChordAt(beat);
             if (e.ChangedButton == MouseButton.Right) { if (ch != null) ChordMenuRequested?.Invoke(ch); }
-            else if (e.ChangedButton == MouseButton.Left) ChordEditRequested?.Invoke(ch?.Start ?? Math.Floor(beat), ch);
+            else if (e.ChangedButton == MouseButton.Left)
+            {
+                // 1回のクリックはカーソルを動かすだけ。ダブルクリックでコードを入れる窓を出す
+                if (e.ClickCount == 2) ChordEditRequested?.Invoke(ch?.Start ?? Math.Floor(beat), ch);
+                else CursorRequested?.Invoke(ch?.Start ?? Math.Round(beat));
+            }
             e.Handled = true;
             return true;
         }

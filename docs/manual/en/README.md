@@ -1,0 +1,185 @@
+# Tekuteku DAW manual
+
+Tekuteku DAW is a music-making app for Windows. You can place notes on screen to build a song, and you can also ask Claude things like "add a bass line here": Claude then edits the same song through commands. Notes you place are shown in blue and notes Claude places in orange, so you can always tell who wrote which part.
+
+- [Starting and saving](#starting-and-saving)
+- [The window](#the-window)
+- [Making a song](#making-a-song)
+- [Arrange view](#arrange-view)
+- [Piano roll](#piano-roll)
+- [Drums](#drums)
+- [Chord track and accompaniment](#chord-track-and-accompaniment)
+- [Tempo, time signature and key](#tempo-time-signature-and-key)
+- [Markers](#markers)
+- [Export](#export)
+- [Making music with Claude](#making-music-with-claude)
+- [Keyboard](#keyboard)
+- [Language](#language)
+- [Commands](#commands)
+- [Troubleshooting](#troubleshooting)
+
+## Starting and saving
+
+Opening `TekutekuDaw.exe` opens the first song in your "Documents\Tekuteku DAW" folder (it is created if it doesn't exist). To open another song, drag its `.tkd.json` file onto `TekutekuDaw.exe`.
+
+There is no Save button. The song is saved automatically every time you change something. The change history is kept next to it in a `.tkd.json.history` file, so Undo still works after you close and reopen the app (up to 200 steps).
+
+Song files (`.tkd.json`) are plain text, so you can open one in Notepad to see what is inside.
+
+## The window
+
+![Arrange view](images/arrange.png)
+
+- **Top row**: play and stop, tempo, time signature, key, undo and redo, WAV and MIDI export, and the display language.
+- **Second row**: switch between Arrange and Piano roll, the track shown, add a track, sound, the length of new notes, grid, quantize, show key notes, chords to part, zoom.
+- **Timeline header** (top of the view): bar numbers, time-signature and tempo changes, markers (yellow tags) and the chord track (purple strip).
+- **Right panel**: the change history, newest first. Blue entries are yours and orange ones are Claude's.
+- **Bottom row**: the cursor position and whether the app is accepting commands from Claude.
+
+Positions are written as "bar:beat". "5:1" is bar 5, beat 1, and "5:2.5" is the offbeat after beat 2 of bar 5 (one eighth note later).
+
+## Making a song
+
+Here is one way to make a short eight-bar song.
+
+1. **Set the tempo and key**: type 100 in Tempo and C in Key on the top row, then press Enter.
+2. **Write the chords**: double-click the purple chord strip in the Arrange view, type "C" and click OK. Add G, Am and F the same way, one bar each.
+3. **Make an accompaniment**: add a track called "Keys", set its Sound to Piano, then choose "Quarter-note strums" from "Chords → part". Chords that follow the chord track appear.
+4. **Make a bass line**: add a "Bass" track with the Bass sound and choose "Bass (eighths)" from "Chords → part".
+5. **Add drums**: add a track and set its Sound to Drums. The piano-roll rows change to kick, snare, hi-hat and the other drum names. Click cells to place hits.
+6. **Write a melody**: select the melody track and place notes in the piano roll. With "Show key notes" on, rows for notes in the key are highlighted.
+7. **Repeat it**: in the Arrange view, hold Ctrl and drag a four-bar clip to copy it later in the song.
+8. **Listen and export**: press Space to play, then click "Export WAV".
+
+## Arrange view
+
+This view shows the whole song as "clips" (blocks of notes) on each track.
+
+| To do this | Do this |
+|---|---|
+| Create a clip | Double-click empty space (makes a one-bar clip) |
+| Move it | Drag the clip (by bar; hold Shift to move by beat) |
+| Change its length | Drag the clip's right edge |
+| Copy it | Hold Ctrl and drag |
+| Edit its notes | Double-click the clip (opens the piano roll) |
+| Delete it | Select it and press Delete, or right-click → Delete |
+| Split, repeat or rename | Right-click menu |
+| Mute or solo | M and S in the left panel |
+| Rename, reorder or delete a track | Right-click the track name in the left panel |
+
+**Looping**: right-click → "Repeat twice" makes the clip repeat its contents. The repeats are drawn in a lighter color, and dragging the clip's right edge adds more of them. Editing a note in the original changes every repeat.
+
+## Piano roll
+
+![Piano roll](images/roll.png)
+
+The piano roll edits the notes of the selected track on a grid: time runs left to right and pitch runs bottom to top. Notes on other tracks are shown in grey, so you can see how the parts line up while you write.
+
+| To do this | Do this |
+|---|---|
+| Add a note | Click an empty cell (you hear the note) |
+| Move it | Drag the note |
+| Change its length | Drag the note's right edge |
+| Delete it | Right-click the note |
+| Change velocity | Drag the bars in the Velocity strip at the bottom |
+| Line notes up | Click Quantize (snaps to the grid) |
+
+- **Note length**: the length of new notes, from whole notes to sixteenth notes.
+- **Grid**: the step used when placing and moving notes: 1/4 to 1/32, plus triplets (1/8 and 1/16 triplets).
+- **Show key notes**: highlights the rows for notes in the key (for C: C D E F G A B).
+- **+ / −**: zoom in and out horizontally.
+
+Middle C is the row labeled "C4".
+
+## Drums
+
+![Drum input](images/drums.png)
+
+When the selected track uses the Drums sound, the piano-roll rows become drum names: kick, snare, closed hi-hat, open hi-hat, toms, clap, rimshot, crash and ride. Click a cell to place a hit and click it again to remove it. With the grid set to 1/16 you can program sixteenth-note patterns.
+
+## Chord track and accompaniment
+
+The purple strip in the timeline header is the chord track. Writing the song's chords here lets you see the current chord while you write a melody.
+
+- **Add or change a chord**: double-click the purple strip and type a chord name (C, Am, G7, Fmaj7, Dm7, F/A and so on). Leave it empty and click OK to remove the chord.
+- **Remove a chord**: right-click it → Delete.
+- **Turn chords into a part**: select a track, click "Chords → part" and choose a style. Notes on that track within the chord range are replaced.
+
+| Style | What it plays |
+|---|---|
+| Held chords | The chord, held for its full length |
+| Quarter-note strums | The chord on every quarter note |
+| Arpeggio | The chord notes one at a time, in eighth notes |
+| Bass (roots) | The chord's root, held |
+| Bass (eighths) | The chord's root on every eighth note |
+
+## Tempo, time signature and key
+
+Type into Tempo, Time sig or Key on the top row and press Enter. To change the tempo or time signature partway through a song, ask Claude or use a command (`daw tempo 120 --at 9:1`, `daw time-sig 3/4 --bar 17`). Changes are shown in the timeline header as "♩=120" or "3/4".
+
+## Markers
+
+Double-click the top band of the timeline header to put a marker (a label such as "Verse" or "Chorus") on that bar. Right-click a marker to rename it, move it to the cursor or delete it. A single click on the header moves the cursor (the green line) there, and Space starts playback from it.
+
+## Export
+
+- **Export WAV**: an audio file you can use in other apps or in videos.
+- **Export MIDI**: note data that other music apps (such as Waveform Free) can open. It includes the tempo, time signatures, markers and each track's notes. Drums are written with the standard MIDI drum numbers.
+
+## Making music with Claude
+
+While the app is open it accepts commands from Claude (the bottom row says it is accepting commands). Open Claude Code in the Tekuteku DAW folder and ask things like:
+
+- "Add four bars of piano accompaniment over C G Am F."
+- "Put drums in the chorus, a straight eight-beat."
+- "Make bar 2 of this melody a little higher."
+- "Repeat the four bars of the verse again from bar 9."
+- "Tell me how the song is structured right now."
+
+Claude edits the song through commands and the changes show up on screen right away. Notes Claude places are orange and yours are blue, and the history records who made each change. If you don't like a change, Undo (Ctrl+Z) takes it back. You can also fix something yourself on screen and then ask Claude to carry on: Claude always reads the latest version of the song before editing it.
+
+Claude can also check its work by looking at a screenshot of the window (`daw screenshot`) or at images of the piano roll and arrange view (`daw export png`, `daw export arrange`).
+
+## Keyboard
+
+| Key | Action |
+|---|---|
+| Space | Play or stop (from the cursor) |
+| Home | Move the cursor to the start |
+| Ctrl+Z | Undo |
+| Ctrl+Y | Redo |
+| Delete | Delete the selected clip in the Arrange view |
+
+## Language
+
+Choose one of 23 languages from Language on the top row. Your choice is remembered next time. In Arabic and Persian the window is laid out right to left (the timeline still runs left to right).
+
+## Commands
+
+You can use the same commands Claude uses (`daw.exe`) from PowerShell. In the folder that contains `daw.exe`, this lists them all:
+
+```powershell
+.\daw.exe help
+```
+
+Common ones (`.\daw.exe` is shortened to `daw` here):
+
+| Command | What it does |
+|---|---|
+| `daw state` | Show the song: tracks, clips, notes, chords and markers |
+| `daw add-notes --track Melody --melody "C4/1 D4/1 E4/2" --at 5:1` | Place notes in order (pitch/length, `-` is a rest) |
+| `daw chords "C G Am F" --at 1:1` | Put chords on the chord track |
+| `daw chords-to-track --track Keys --style arp` | Make a part from the chords |
+| `daw drums --track Drums --kick "x...x..." --snare "....x..."` | Place a drum pattern |
+| `daw duplicate-clip --clip c3 --at 9:1` | Copy a clip |
+| `daw copy-range --from 1:1 --to 5:1 --dest 9:1` | Copy a range on all tracks |
+| `daw add-marker --name Chorus --at 9:1` | Add a marker |
+| `daw export wav song.wav` | Export a WAV file |
+
+When the app has the same song open, commands go through the app and the changes appear on screen right away. Otherwise the command edits the song file directly.
+
+## Troubleshooting
+
+- **No sound**: check the Windows volume and output device. Also check that the track's M (mute) is off and that S (solo) isn't on for another track.
+- **Claude's changes don't appear on screen**: if the bottom row says the app is not accepting commands, another program is using port 8765. Make sure Tekuteku DAW isn't open twice.
+- **Deleted something by mistake**: Ctrl+Z brings it back, even after the app has been closed and reopened.
