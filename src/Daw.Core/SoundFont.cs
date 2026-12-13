@@ -191,6 +191,9 @@ static class Sf2Voice
 {
     const int SR = Synth.SampleRate;
 
+    /// <summary>SoundFont 全体の音量（内蔵の音色と同じくらいの大きさにする）</summary>
+    public static double Gain = 1.4;
+
     static double Sec(int timecents) => timecents <= -12000 ? 0 : Math.Pow(2, timecents / 1200.0);
 
     public static void Render(SoundFont sf, Sf2Preset preset, int pitch, double dur, int vel, float[] buf, int start, float gl, float gr)
@@ -216,7 +219,8 @@ static class Sf2Voice
             double delay = Sec(v[G.DelayVol]), attack = Sec(v[G.AttackVol]), hold = Sec(v[G.HoldVol]);
             double decay = Sec(v[G.DecayVol]), release = Math.Max(0.006, Sec(v[G.ReleaseVol]));
             double susDb = Math.Clamp(v[G.SustainVol], 0, 1440) / 10.0;
-            double amp = Math.Pow(10, -Math.Max(0, v[G.Attenuation]) / 200.0) * Math.Pow(vel / 127.0, 2) * 0.6;
+            // 多くの再生ソフト（FluidSynth など）と同じく、減衰の値は 0.4 倍して使う（EMU の機械に合わせた作り）
+            double amp = Math.Pow(10, -Math.Max(0, v[G.Attenuation]) * 0.4 / 200.0) * Math.Pow(vel / 127.0, 2) * Gain;
             double pan = Math.Clamp(v[G.Pan] / 500.0, -1, 1);
             double ang = (pan + 1) * Math.PI / 4;
             double pl = Math.Cos(ang) * Math.Sqrt(2), pr = Math.Sin(ang) * Math.Sqrt(2);
