@@ -158,6 +158,7 @@ public class Project
     public List<TimeSigChange> TimeSigs { get; set; } = [];
     public List<Bus> Buses { get; set; } = [];
     public MasterBus Master { get; set; } = new();
+    public List<Automation> Automations { get; set; } = [];
 
     public string NewId(string prefix) => prefix + NextId++;
 
@@ -251,6 +252,46 @@ public class Project
         throw new DawException(Loc.T("err.noEffect", id ?? ""));
     }
 
+    public record AutoParam(string Param, string Label, double Min, double Max, double Current);
+
+    /// <summary>オートメーションできる項目の一覧（トラック・バスの id か "master"）。</summary>
+    public List<AutoParam> AutoParams(string owner)
+    {
+        var list = new List<AutoParam>();
+        List<Effect> chain;
+        if (owner == "master")
+        {
+            list.Add(new("volume", Loc.T("mix.volume"), 0, 1.5, Master.Volume));
+            chain = Master.Effects;
+        }
+        else if (Tracks.FirstOrDefault(t => t.Id == owner) is { } t)
+        {
+            list.Add(new("volume", Loc.T("mix.volume"), 0, 1.5, t.Volume));
+            list.Add(new("pan", Loc.T("mix.pan"), -1, 1, t.Pan));
+            foreach (var b in Buses) list.Add(new("send:" + b.Id, "→ " + b.Name, 0, 1.5, t.Sends.GetValueOrDefault(b.Id)));
+            chain = t.Effects;
+        }
+        else
+        {
+            var b = Buses.FirstOrDefault(x => x.Id == owner) ?? throw new DawException(Loc.T("err.noBus", owner, string.Join(", ", Buses.Select(x => x.Name))));
+            list.Add(new("volume", Loc.T("mix.volume"), 0, 1.5, b.Volume));
+            list.Add(new("pan", Loc.T("mix.pan"), -1, 1, b.Pan));
+            chain = b.Effects;
+        }
+        foreach (var e in chain)
+            if (FxTypes.Find(e.Type) is { } ft)
+                foreach (var prm in ft.Params.Where(x => x.Choices == null))
+                    list.Add(new(e.Id + "." + prm.Name, $"{Loc.T("fx." + e.Type)} ({e.Id}): {Loc.T("fxp." + prm.Name)}", prm.Min, prm.Max, e.Get(prm.Name)));
+        return list;
+    }
+
+    /// <summary>「send:リバーブ」のようにバスの名前で書いたものを id に直す。</summary>
+    public string NormalizeParam(string param) =>
+        param.StartsWith("send:") && Buses.FirstOrDefault(b => b.Name == param[5..]) is { } bus ? "send:" + bus.Id : param;
+
+    public string OwnerName(string owner) => owner == "master" ? Loc.T("mix.master")
+        : Tracks.FirstOrDefault(t => t.Id == owner)?.Name ?? Buses.FirstOrDefault(b => b.Id == owner)?.Name ?? owner;
+
     public Track FindTrack(string? key)
     {
         if (string.IsNullOrEmpty(key)) throw new DawException(Loc.T("err.trackRequired"));
@@ -304,7 +345,7 @@ public class Project
             t.Notes = null;
         }
         Markers ??= []; Chords ??= []; Tempos ??= []; TimeSigs ??= [];
-        Buses ??= []; Master ??= new(); Master.Effects ??= [];
+        Buses ??= []; Master ??= new(); Master.Effects ??= []; Automations ??= [];
         foreach (var t in Tracks) { t.Effects ??= []; t.Sends ??= []; }
         foreach (var b in Buses) b.Effects ??= [];
         Format = CurrentFormat;

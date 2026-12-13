@@ -73,6 +73,7 @@ public partial class MainWindow : Window
         {
             Apply = Apply,
             SelectTrack = id => { _trackId = id; RefreshAll(); },
+            EditAutomation = EditAutomation,
             Preview = p => { _preview = p; if (_player.IsPlaying) _player.Refresh(p ?? CloneSong()); },
         };
         _refreshTimer.Tick += (_, _) => { _refreshTimer.Stop(); if (_player.IsPlaying) _player.Refresh(_preview ?? CloneSong()); };
@@ -648,6 +649,7 @@ public partial class MainWindow : Window
             string? name = Ask("ui.trackTitle", "ui.trackPrompt", t.Name);
             if (!string.IsNullOrEmpty(name) && name != t.Name) Apply(new JsonObject { ["op"] = "setTrack", ["track"] = t.Id, ["name"] = name });
         });
+        Item(menu, Loc.T("ui.automation"), () => EditAutomation(t.Id));
         if (i > 1) Item(menu, Loc.T("ui.moveUp"), () => Apply(new JsonObject { ["op"] = "moveTrack", ["track"] = t.Id, ["index"] = i - 1 }));
         if (i < Session.Project.Tracks.Count) Item(menu, Loc.T("ui.moveDown"), () => Apply(new JsonObject { ["op"] = "moveTrack", ["track"] = t.Id, ["index"] = i + 1 }));
         Item(menu, Loc.T("ui.deleteTrack"), () =>
@@ -656,6 +658,15 @@ public partial class MainWindow : Window
                 Apply(new JsonObject { ["op"] = "removeTrack", ["track"] = t.Id });
         });
         Open(menu);
+    }
+
+    void EditAutomation(string ownerId)
+    {
+        try
+        {
+            if (AutomationDialog.Show(this, Session.Project, ownerId, _cursor) is { } op) Apply(op);
+        }
+        catch (DawException ex) { StatusText.Text = ex.Message; }
     }
 
     // ---- 書き出し ----

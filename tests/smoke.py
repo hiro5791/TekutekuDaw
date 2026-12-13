@@ -328,6 +328,34 @@ check("daw mixer にリミッターとバスが出る", "limiter" in out and st[
 daw("undo")
 check("元に戻すでリミッターが消える", state()["master"]["effects"] == [], state()["master"])
 
+# オートメーション：音量・センド・エフェクトの値を曲の途中で変える
+daw("new", TMP / "auto.tkd.json", "--bpm", 60)
+ENV["TEKUTEKU_PROJECT"] = str(TMP / "auto.tkd.json")
+daw("add-track", "--name", "s", "--instrument", "sine")
+daw("add-notes", "--track", "s", "--notes", "A4:0:8")
+daw("automation", "--track", "s", "--param", "volume", "--points", "1:1=1, 2:1=0.1")
+daw("export", "wav", wav)
+x, rate = load_wav(wav)
+a0, a1, a2 = rms(x, rate, 0.2, 0.4), rms(x, rate, 2.0, 2.2), rms(x, rate, 5.0, 5.2)
+check("音量のオートメーションでだんだん小さくなる", a0 > a1 > a2 and a2 < a0 * 0.2, (a0, a1, a2))
+daw("automation", "--track", "s", "--param", "volume", "--clear")
+daw("add-effect", "--track", "s", "--type", "filter")
+fid = state()["tracks"][0]["effects"][0]["id"]
+daw("automation", "--track", "s", "--param", f"{fid}.cutoff", "--points", "1:1=20000, 1:3=20000, 2:1=100")
+daw("export", "wav", wav)
+x, rate = load_wav(wav)
+b0, b1 = rms(x, rate, 0.5, 1.0), rms(x, rate, 5.0, 5.5)
+check("フィルターの周波数を下げていくと 440Hz が消えていく", b1 < b0 * 0.1, (b0, b1))
+bus = state()["buses"][0]["name"]
+daw("automation", "--track", "s", "--param", f"send:{bus}", "--points", "1:1=0, 2:1=1")
+check("センドはバスの名前でも書ける", any(a["param"].startswith("send:b") for a in state()["automations"]), state()["automations"])
+r = daw("automation", "--track", "s", "--param", "volume", "--points", "1:1=9", ok=False)
+check("範囲外の値はエラー", r.returncode == 1, r.stderr)
+daw("remove-effect", fid)
+check("エフェクトを外すとそのオートメーションも消える", all(not a["param"].startswith(fid) for a in state()["automations"]), state()["automations"])
+out = daw("automation-list").stdout
+check("daw automation-list に出る", "send:" in out, out)
+
 print()
 print("すべて OK" if not failures else f"NG {len(failures)}件: {', '.join(failures)}")
 sys.exit(1 if failures else 0)

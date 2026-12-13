@@ -32,6 +32,37 @@ public class MasterBus
     public List<Effect> Effects { get; set; } = [];
 }
 
+/// <summary>
+/// オートメーション：曲の途中で値を変える。点と点のあいだは直線で結び、最初の点より前は最初の値、最後の点より後は最後の値。
+/// Owner はトラック・バスの id か "master"。Param は volume・pan・send:バスid・エフェクトid.項目名。
+/// </summary>
+public class Automation
+{
+    public string Owner { get; set; } = "";
+    public string Param { get; set; } = "";
+    public List<AutoPoint> Points { get; set; } = [];
+
+    public double At(double beat)
+    {
+        var pts = Points;
+        if (pts.Count == 0) return 0;
+        if (beat <= pts[0].Beat) return pts[0].Value;
+        for (int i = 1; i < pts.Count; i++)
+            if (beat <= pts[i].Beat)
+            {
+                var (a, b) = (pts[i - 1], pts[i]);
+                return b.Beat - a.Beat < 1e-9 ? b.Value : a.Value + (b.Value - a.Value) * (beat - a.Beat) / (b.Beat - a.Beat);
+            }
+        return pts[^1].Value;
+    }
+}
+
+public class AutoPoint
+{
+    public double Beat { get; set; }
+    public double Value { get; set; }
+}
+
 // ---- エフェクトの種類 ----
 
 public record FxParam(string Name, double Min, double Max, double Default, bool Log = false, string Unit = "", string[]? Choices = null)
@@ -99,19 +130,26 @@ public static class FxTypes
         _ => 0,
     }).DefaultIfEmpty(0).Max();
 
-    public static IFx Create(Effect e, double bpm) => e.Type switch
+    /// <summary>
+    /// エフェクトを作る。par(項目名, フレーム) がその時点の値を返す（オートメーションがあれば曲の途中で変わる）。
+    /// 項目は 256 フレームごとに読み直す。
+    /// </summary>
+    public static IFx Create(Effect e, Par par, double maxBeatSec) => e.Type switch
     {
-        "eq" => new EqFx(e),
-        "comp" => new CompFx(e),
-        "reverb" => new ReverbFx(e),
-        "delay" => new DelayFx(e, bpm),
-        "chorus" => new ChorusFx(e),
-        "drive" => new DriveFx(e),
-        "filter" => new FilterFx(e),
-        "limiter" => new LimiterFx(e),
+        "eq" => new EqFx(par),
+        "comp" => new CompFx(par),
+        "reverb" => new ReverbFx(par),
+        "delay" => new DelayFx(par, maxBeatSec),
+        "chorus" => new ChorusFx(par),
+        "drive" => new DriveFx(par),
+        "filter" => new FilterFx(par),
+        "limiter" => new LimiterFx(par),
         _ => throw new DawException(Loc.T("err.fxType", e.Type, string.Join(" ", All.Select(t => t.Name)))),
     };
 }
+
+/// <summary>項目の値（名前, フレーム）</summary>
+public delegate double Par(string name, int frame);
 
 // ---- 音の処理（L R L R … の並びをその場で書き換える） ----
 
@@ -123,7 +161,7 @@ static class Db
     public static double FromGain(double g) => 20 * Math.Log10(Math.Max(1e-9, g));
 }
 
-/// <summary>2次のフィルター（RBJ の式）。</summary>
+/// <summary>2次のフィルター（RBJ の式）。係数を変えても中の状態は保つ。</summary>
 struct Biquad
 {
     double b0, b1, b2, a1, a2, z1L, z2L, z1R, z2R;
@@ -134,38 +172,36 @@ struct Biquad
         b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0;
     }
 
-    public static Biquad Make(string kind, double f, double q, double gainDb = 0)
+    public void Design(string kind, double f, double q, double gainDb = 0)
     {
-        var bq = new Biquad();
         f = Math.Clamp(f, 10, SR * 0.45);
         double w = 2 * Math.PI * f / SR, cs = Math.Cos(w), sn = Math.Sin(w), alpha = sn / (2 * q), A = Math.Pow(10, gainDb / 40);
         switch (kind)
         {
-            case "lowpass": bq.Set((1 - cs) / 2, 1 - cs, (1 - cs) / 2, 1 + alpha, -2 * cs, 1 - alpha); break;
-            case "highpass": bq.Set((1 + cs) / 2, -(1 + cs), (1 + cs) / 2, 1 + alpha, -2 * cs, 1 - alpha); break;
-            case "bandpass": bq.Set(alpha, 0, -alpha, 1 + alpha, -2 * cs, 1 - alpha); break;
-            case "peak": bq.Set(1 + alpha * A, -2 * cs, 1 - alpha * A, 1 + alpha / A, -2 * cs, 1 - alpha / A); break;
+            case "lowpass": Set((1 - cs) / 2, 1 - cs, (1 - cs) / 2, 1 + alpha, -2 * cs, 1 - alpha); break;
+            case "highpass": Set((1 + cs) / 2, -(1 + cs), (1 + cs) / 2, 1 + alpha, -2 * cs, 1 - alpha); break;
+            case "bandpass": Set(alpha, 0, -alpha, 1 + alpha, -2 * cs, 1 - alpha); break;
+            case "peak": Set(1 + alpha * A, -2 * cs, 1 - alpha * A, 1 + alpha / A, -2 * cs, 1 - alpha / A); break;
             case "lowshelf":
             {
                 double s = 2 * Math.Sqrt(A) * alpha;
-                bq.Set(A * ((A + 1) - (A - 1) * cs + s), 2 * A * ((A - 1) - (A + 1) * cs), A * ((A + 1) - (A - 1) * cs - s),
+                Set(A * ((A + 1) - (A - 1) * cs + s), 2 * A * ((A - 1) - (A + 1) * cs), A * ((A + 1) - (A - 1) * cs - s),
                     (A + 1) + (A - 1) * cs + s, -2 * ((A - 1) + (A + 1) * cs), (A + 1) + (A - 1) * cs - s);
                 break;
             }
             case "highshelf":
             {
                 double s = 2 * Math.Sqrt(A) * alpha;
-                bq.Set(A * ((A + 1) + (A - 1) * cs + s), -2 * A * ((A - 1) + (A + 1) * cs), A * ((A + 1) + (A - 1) * cs - s),
+                Set(A * ((A + 1) + (A - 1) * cs + s), -2 * A * ((A - 1) + (A + 1) * cs), A * ((A + 1) + (A - 1) * cs - s),
                     (A + 1) - (A - 1) * cs + s, 2 * ((A - 1) - (A + 1) * cs), (A + 1) - (A - 1) * cs - s);
                 break;
             }
         }
-        return bq;
     }
 
-    public void Process(float[] buf, int frames)
+    public void Process(float[] buf, int from, int to)
     {
-        for (int i = 0; i < frames; i++)
+        for (int i = from; i < to; i++)
         {
             double x = buf[2 * i];
             double y = b0 * x + z1L; z1L = b1 * x - a1 * y + z2L; z2L = b2 * x - a2 * y; buf[2 * i] = (float)y;
@@ -175,85 +211,106 @@ struct Biquad
     }
 }
 
-sealed class EqFx : IFx
+/// <summary>256 フレームずつ、項目を読み直しながら処理する下地。</summary>
+abstract class BlockFx(Par par) : IFx
 {
-    readonly List<Biquad> _bands = [];
-    public EqFx(Effect e)
-    {
-        if (e.Get("lowCut") > 10.5) { _bands.Add(Biquad.Make("highpass", e.Get("lowCut"), 0.707)); _bands.Add(Biquad.Make("highpass", e.Get("lowCut"), 0.707)); }
-        if (Math.Abs(e.Get("low")) > 0.01) _bands.Add(Biquad.Make("lowshelf", e.Get("lowFreq"), 0.707, e.Get("low")));
-        if (Math.Abs(e.Get("mid")) > 0.01) _bands.Add(Biquad.Make("peak", e.Get("midFreq"), e.Get("midQ"), e.Get("mid")));
-        if (Math.Abs(e.Get("high")) > 0.01) _bands.Add(Biquad.Make("highshelf", e.Get("highFreq"), 0.707, e.Get("high")));
-    }
+    protected const int Block = 256;
+    protected const double SR = Synth.SampleRate;
+    protected double P(string name, int frame) => par(name, frame);
+
     public void Process(float[] buf, int frames)
     {
-        for (int b = 0; b < _bands.Count; b++) { var bq = _bands[b]; bq.Process(buf, frames); _bands[b] = bq; }
+        for (int s = 0; s < frames; s += Block) Run(buf, s, Math.Min(frames, s + Block));
+    }
+
+    protected abstract void Run(float[] buf, int from, int to);
+}
+
+sealed class EqFx(Par par) : BlockFx(par)
+{
+    Biquad _hp1, _hp2, _low, _mid, _high;
+    protected override void Run(float[] buf, int from, int to)
+    {
+        double cut = P("lowCut", from), low = P("low", from), mid = P("mid", from), high = P("high", from);
+        if (cut > 10.5) { _hp1.Design("highpass", cut, 0.707); _hp2.Design("highpass", cut, 0.707); _hp1.Process(buf, from, to); _hp2.Process(buf, from, to); }
+        if (Math.Abs(low) > 0.01) { _low.Design("lowshelf", P("lowFreq", from), 0.707, low); _low.Process(buf, from, to); }
+        if (Math.Abs(mid) > 0.01) { _mid.Design("peak", P("midFreq", from), P("midQ", from), mid); _mid.Process(buf, from, to); }
+        if (Math.Abs(high) > 0.01) { _high.Design("highshelf", P("highFreq", from), 0.707, high); _high.Process(buf, from, to); }
     }
 }
 
-sealed class FilterFx(Effect e) : IFx
+sealed class FilterFx(Par par) : BlockFx(par)
 {
-    Biquad _bq = Biquad.Make(((int)Math.Round(e.Get("mode"))) switch { 1 => "highpass", 2 => "bandpass", _ => "lowpass" }, e.Get("cutoff"), e.Get("resonance"));
-    public void Process(float[] buf, int frames) => _bq.Process(buf, frames);
+    Biquad _bq;
+    protected override void Run(float[] buf, int from, int to)
+    {
+        _bq.Design(((int)Math.Round(P("mode", from))) switch { 1 => "highpass", 2 => "bandpass", _ => "lowpass" }, P("cutoff", from), P("resonance", from));
+        _bq.Process(buf, from, to);
+    }
 }
 
-sealed class CompFx(Effect e) : IFx
+sealed class CompFx(Par par) : BlockFx(par)
 {
-    public void Process(float[] buf, int frames)
+    double _gr;   // 下げている量（dB、0 以上）
+    protected override void Run(float[] buf, int from, int to)
     {
-        const double SR = Synth.SampleRate;
-        double th = e.Get("threshold"), ratio = e.Get("ratio"), makeup = e.Get("makeup");
-        double ca = Math.Exp(-1 / (e.Get("attack") / 1000 * SR)), cr = Math.Exp(-1 / (e.Get("release") / 1000 * SR));
-        double gr = 0;   // 下げている量（dB、0 以上）
-        for (int i = 0; i < frames; i++)
+        double th = P("threshold", from), ratio = P("ratio", from), makeup = P("makeup", from);
+        double ca = Math.Exp(-1 / (P("attack", from) / 1000 * SR)), cr = Math.Exp(-1 / (P("release", from) / 1000 * SR));
+        for (int i = from; i < to; i++)
         {
             double lvl = Db.FromGain(Math.Max(Math.Abs(buf[2 * i]), Math.Abs(buf[2 * i + 1])));
             double target = lvl > th ? (lvl - th) * (1 - 1 / ratio) : 0;
-            gr = target > gr ? ca * gr + (1 - ca) * target : cr * gr + (1 - cr) * target;
-            float g = (float)Db.ToGain(makeup - gr);
+            _gr = target > _gr ? ca * _gr + (1 - ca) * target : cr * _gr + (1 - cr) * target;
+            float g = (float)Db.ToGain(makeup - _gr);
             buf[2 * i] *= g; buf[2 * i + 1] *= g;
         }
     }
 }
 
 /// <summary>Freeverb と同じ作り（コム8本・オールパス4本を左右に）。</summary>
-sealed class ReverbFx : IFx
+sealed class ReverbFx : BlockFx
 {
     static readonly int[] CombT = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
     static readonly int[] ApT = [556, 441, 341, 225];
     const int Spread = 23;
-    readonly Effect _e;
-    public ReverbFx(Effect e) { _e = e; }
+    readonly float[][] _cl, _cr, _al, _ar;
+    readonly int[] _ci = new int[8], _cri = new int[8], _ai = new int[4], _ari = new int[4];
+    readonly double[] _fl = new double[8], _fr = new double[8];
+    readonly float[] _pre = new float[(int)(0.2 * SR) + 1];
+    int _pw;
 
-    public void Process(float[] buf, int frames)
+    public ReverbFx(Par par) : base(par)
     {
-        double sc = Synth.SampleRate / 44100.0;
-        double fb = 0.7 + 0.28 * _e.Get("size"), damp = 0.4 * _e.Get("damp"), mix = _e.Get("mix"), width = _e.Get("width");
-        int pre = (int)(_e.Get("predelay") / 1000 * Synth.SampleRate);
-        var cl = CombT.Select(t => new float[(int)(t * sc)]).ToArray();
-        var cr = CombT.Select(t => new float[(int)((t + Spread) * sc)]).ToArray();
-        var al = ApT.Select(t => new float[(int)(t * sc)]).ToArray();
-        var ar = ApT.Select(t => new float[(int)((t + Spread) * sc)]).ToArray();
-        int[] ci = new int[8], cri = new int[8], ai = new int[4], ari = new int[4];
-        double[] fl = new double[8], fr = new double[8];
-        var preBuf = new float[Math.Max(1, pre)];
-        int pi = 0;
+        double sc = SR / 44100.0;
+        _cl = CombT.Select(t => new float[(int)(t * sc)]).ToArray();
+        _cr = CombT.Select(t => new float[(int)((t + Spread) * sc)]).ToArray();
+        _al = ApT.Select(t => new float[(int)(t * sc)]).ToArray();
+        _ar = ApT.Select(t => new float[(int)((t + Spread) * sc)]).ToArray();
+    }
+
+    protected override void Run(float[] buf, int from, int to)
+    {
+        double fb = 0.7 + 0.28 * P("size", from), damp = 0.4 * P("damp", from), mix = P("mix", from), width = P("width", from);
+        int pre = Math.Min(_pre.Length - 1, (int)(P("predelay", from) / 1000 * SR));
         double w1 = width / 2 + 0.5, w2 = (1 - width) / 2;
-        for (int i = 0; i < frames; i++)
+        for (int i = from; i < to; i++)
         {
             float dl = buf[2 * i], dr = buf[2 * i + 1];
             float input = (dl + dr) * 0.015f;
-            if (pre > 0) { float t = preBuf[pi]; preBuf[pi] = input; pi = (pi + 1) % pre; input = t; }
+            _pre[_pw] = input;
+            int rd = _pw - pre; if (rd < 0) rd += _pre.Length;
+            input = _pre[rd];
+            if (++_pw >= _pre.Length) _pw = 0;
             double ol = 0, or = 0;
             for (int c = 0; c < 8; c++)
             {
-                float y = cl[c][ci[c]]; fl[c] = y * (1 - damp) + fl[c] * damp; cl[c][ci[c]] = (float)(input + fl[c] * fb); if (++ci[c] >= cl[c].Length) ci[c] = 0; ol += y;
-                y = cr[c][cri[c]]; fr[c] = y * (1 - damp) + fr[c] * damp; cr[c][cri[c]] = (float)(input + fr[c] * fb); if (++cri[c] >= cr[c].Length) cri[c] = 0; or += y;
+                float y = _cl[c][_ci[c]]; _fl[c] = y * (1 - damp) + _fl[c] * damp; _cl[c][_ci[c]] = (float)(input + _fl[c] * fb); if (++_ci[c] >= _cl[c].Length) _ci[c] = 0; ol += y;
+                y = _cr[c][_cri[c]]; _fr[c] = y * (1 - damp) + _fr[c] * damp; _cr[c][_cri[c]] = (float)(input + _fr[c] * fb); if (++_cri[c] >= _cr[c].Length) _cri[c] = 0; or += y;
             }
             for (int a = 0; a < 4; a++)
             {
-                float b = al[a][ai[a]]; al[a][ai[a]] = (float)(ol + b * 0.5); ol = b - ol; if (++ai[a] >= al[a].Length) ai[a] = 0;
-                b = ar[a][ari[a]]; ar[a][ari[a]] = (float)(or + b * 0.5); or = b - or; if (++ari[a] >= ar[a].Length) ari[a] = 0;
+                float b = _al[a][_ai[a]]; _al[a][_ai[a]] = (float)(ol + b * 0.5); ol = b - ol; if (++_ai[a] >= _al[a].Length) _ai[a] = 0;
+                b = _ar[a][_ari[a]]; _ar[a][_ari[a]] = (float)(or + b * 0.5); or = b - or; if (++_ari[a] >= _ar[a].Length) _ari[a] = 0;
             }
             double wl = (ol * w1 + or * w2) * 3, wr = (or * w1 + ol * w2) * 3;
             buf[2 * i] = (float)(dl * (1 - mix) + wl * mix);
@@ -262,93 +319,113 @@ sealed class ReverbFx : IFx
     }
 }
 
-sealed class DelayFx(Effect e, double bpm) : IFx
+/// <summary>ディレイ。間隔は拍で決め、その時点のテンポで秒にする。</summary>
+sealed class DelayFx : BlockFx
 {
-    public void Process(float[] buf, int frames)
+    readonly float[] _l, _r;
+    int _w;
+    double _lpL, _lpR;
+    readonly Par _par;
+
+    /// <param name="maxBeatSec">曲の中でいちばん遅いテンポの1拍の秒数</param>
+    public DelayFx(Par par, double maxBeatSec) : base(par)
     {
-        int len = Math.Max(1, (int)(e.Get("time") * 60 / bpm * Synth.SampleRate));
-        double fb = e.Get("feedback"), mix = e.Get("mix");
-        bool pp = e.Get("pingpong") >= 0.5;
-        double k = 1 - Math.Exp(-2 * Math.PI * e.Get("tone") / Synth.SampleRate);
-        var L = new float[len]; var R = new float[len];
-        double lpL = 0, lpR = 0;
-        int p = 0;
-        for (int i = 0; i < frames; i++)
+        _par = par;
+        int size = (int)Math.Min(4 * maxBeatSec * SR, 20 * SR) + 2;
+        _l = new float[size]; _r = new float[size];
+    }
+
+    protected override void Run(float[] buf, int from, int to)
+    {
+        int len = (int)Math.Clamp(P("time", from) * _par("beatSec", from) * SR, 1, _l.Length - 1);
+        double fb = P("feedback", from), mix = P("mix", from);
+        bool pp = P("pingpong", from) >= 0.5;
+        double k = 1 - Math.Exp(-2 * Math.PI * P("tone", from) / SR);
+        int n = _l.Length;
+        for (int i = from; i < to; i++)
         {
             float xl = buf[2 * i], xr = buf[2 * i + 1];
-            float yl = L[p], yr = R[p];
-            lpL += k * (yl - lpL); lpR += k * (yr - lpR);
-            if (pp) { L[p] = (float)((xl + xr) * 0.5 + lpR * fb); R[p] = (float)(lpL * fb); }
-            else { L[p] = (float)(xl + lpL * fb); R[p] = (float)(xr + lpR * fb); }
-            if (++p >= len) p = 0;
+            int rd = _w - len; if (rd < 0) rd += n;
+            float yl = _l[rd], yr = _r[rd];
+            _lpL += k * (yl - _lpL); _lpR += k * (yr - _lpR);
+            if (pp) { _l[_w] = (float)((xl + xr) * 0.5 + _lpR * fb); _r[_w] = (float)(_lpL * fb); }
+            else { _l[_w] = (float)(xl + _lpL * fb); _r[_w] = (float)(xr + _lpR * fb); }
+            if (++_w >= n) _w = 0;
             buf[2 * i] = (float)(xl * (1 - mix) + yl * mix);
             buf[2 * i + 1] = (float)(xr * (1 - mix) + yr * mix);
         }
     }
 }
 
-sealed class ChorusFx(Effect e) : IFx
+sealed class ChorusFx(Par par) : BlockFx(par)
 {
-    public void Process(float[] buf, int frames)
+    readonly float[] _l = new float[(int)(0.025 * SR)], _r = new float[(int)(0.025 * SR)];
+    int _w;
+    double _ph;
+
+    double Read(float[] d, double delay)
     {
-        const double SR = Synth.SampleRate;
-        double rate = e.Get("rate"), depth = e.Get("depth") / 1000 * SR, baseD = 0.007 * SR, mix = e.Get("mix");
-        int size = (int)(baseD + depth + 4);
-        var L = new float[size]; var R = new float[size];
-        int w = 0;
-        double Read(float[] d, double delay)
-        {
-            double pos = w - delay;
-            while (pos < 0) pos += size;
-            int i0 = (int)pos; double f = pos - i0;
-            return d[i0] + (d[(i0 + 1) % size] - d[i0]) * f;
-        }
-        for (int i = 0; i < frames; i++)
+        int size = d.Length;
+        double pos = _w - delay;
+        while (pos < 0) pos += size;
+        int i0 = (int)pos; double f = pos - i0;
+        return d[i0] + (d[(i0 + 1) % size] - d[i0]) * f;
+    }
+
+    protected override void Run(float[] buf, int from, int to)
+    {
+        double rate = P("rate", from), depth = P("depth", from) / 1000 * SR, baseD = 0.007 * SR, mix = P("mix", from);
+        for (int i = from; i < to; i++)
         {
             float xl = buf[2 * i], xr = buf[2 * i + 1];
-            L[w] = xl; R[w] = xr;
-            double ph = 2 * Math.PI * rate * i / SR;
-            double yl = Read(L, baseD + depth * 0.5 * (1 + Math.Sin(ph)));
-            double yr = Read(R, baseD + depth * 0.5 * (1 + Math.Cos(ph)));
-            if (++w >= size) w = 0;
+            _l[_w] = xl; _r[_w] = xr;
+            _ph += 2 * Math.PI * rate / SR;
+            double yl = Read(_l, baseD + depth * 0.5 * (1 + Math.Sin(_ph)));
+            double yr = Read(_r, baseD + depth * 0.5 * (1 + Math.Cos(_ph)));
+            if (++_w >= _l.Length) _w = 0;
             buf[2 * i] = (float)(xl * (1 - mix * 0.5) + yl * mix * 0.7);
             buf[2 * i + 1] = (float)(xr * (1 - mix * 0.5) + yr * mix * 0.7);
         }
     }
 }
 
-sealed class DriveFx(Effect e) : IFx
+sealed class DriveFx(Par par) : BlockFx(par)
 {
-    public void Process(float[] buf, int frames)
+    double _lpL, _lpR;
+    protected override void Run(float[] buf, int from, int to)
     {
-        double pre = Db.ToGain(e.Get("amount")), post = Db.ToGain(e.Get("output")), mix = e.Get("mix");
-        double k = 1 - Math.Exp(-2 * Math.PI * e.Get("tone") / Synth.SampleRate);
-        double norm = 1 / Math.Tanh(pre);   // 小さい音の大きさを保つ
-        double lpL = 0, lpR = 0;
-        for (int i = 0; i < frames; i++)
+        double pre = Db.ToGain(P("amount", from)), post = Db.ToGain(P("output", from)), mix = P("mix", from);
+        double k = 1 - Math.Exp(-2 * Math.PI * P("tone", from) / SR);
+        double norm = Math.Min(1, 1 / Math.Tanh(pre));
+        for (int i = from; i < to; i++)
         {
             double xl = buf[2 * i], xr = buf[2 * i + 1];
-            lpL += k * (Math.Tanh(xl * pre) * Math.Min(norm, 1) - lpL);
-            lpR += k * (Math.Tanh(xr * pre) * Math.Min(norm, 1) - lpR);
-            buf[2 * i] = (float)((xl * (1 - mix) + lpL * mix) * post);
-            buf[2 * i + 1] = (float)((xr * (1 - mix) + lpR * mix) * post);
+            _lpL += k * (Math.Tanh(xl * pre) * norm - _lpL);
+            _lpR += k * (Math.Tanh(xr * pre) * norm - _lpR);
+            buf[2 * i] = (float)((xl * (1 - mix) + _lpL * mix) * post);
+            buf[2 * i + 1] = (float)((xr * (1 - mix) + _lpR * mix) * post);
         }
     }
 }
 
 /// <summary>先読みのリミッター。録音済みの曲を書き出すので、先の音を見て下げ始められる。</summary>
-sealed class LimiterFx(Effect e) : IFx
+sealed class LimiterFx(Par par) : IFx
 {
     public void Process(float[] buf, int frames)
     {
-        double gain = Db.ToGain(e.Get("gain")), ceil = Db.ToGain(e.Get("ceiling"));
-        double rel = Math.Exp(-1 / (e.Get("release") / 1000 * Synth.SampleRate));
+        const int Blk = 256;
         int la = (int)(0.003 * Synth.SampleRate);
         var need = new float[frames];
-        for (int i = 0; i < frames; i++)
+        var gains = new float[frames];
+        for (int s = 0; s < frames; s += Blk)
         {
-            double pk = Math.Max(Math.Abs(buf[2 * i]), Math.Abs(buf[2 * i + 1])) * gain;
-            need[i] = (float)(pk > ceil ? ceil / pk : 1);
+            double gain = Db.ToGain(par("gain", s)), ceil = Db.ToGain(par("ceiling", s));
+            for (int i = s; i < Math.Min(frames, s + Blk); i++)
+            {
+                gains[i] = (float)gain;
+                double pk = Math.Max(Math.Abs(buf[2 * i]), Math.Abs(buf[2 * i + 1])) * gain;
+                need[i] = (float)(pk > ceil ? ceil / pk : 1);
+            }
         }
         // その先 la サンプルの中のいちばん小さい値（単調な待ち行列）
         var mn = new float[frames];
@@ -361,15 +438,16 @@ sealed class LimiterFx(Effect e) : IFx
             mn[i] = need[dq.First.Value];
         }
         // 下げ始めを la サンプルかけてなめらかにする（平均でも、山の所では必ず必要な量より下がる）
-        double sum = 0, g2 = 1;
+        double sum = 0, g2 = 1, rel = 0;
         for (int i = 0; i < frames; i++)
         {
+            if (i % Blk == 0) rel = Math.Exp(-1 / (par("release", i) / 1000 * Synth.SampleRate));
             sum += mn[i];
             if (i >= la) sum -= mn[i - la];
             double g = i >= la ? sum / la : Math.Min(1, sum / (i + 1));
             g2 = g < g2 ? g : rel * g2 + (1 - rel) * g;
-            buf[2 * i] = (float)(buf[2 * i] * gain * g2);
-            buf[2 * i + 1] = (float)(buf[2 * i + 1] * gain * g2);
+            buf[2 * i] = (float)(buf[2 * i] * gains[i] * g2);
+            buf[2 * i + 1] = (float)(buf[2 * i + 1] * gains[i] * g2);
         }
     }
 }

@@ -18,6 +18,7 @@ public sealed class MixerView(StackPanel root, Window owner)
 {
     public Func<JsonObject, bool> Apply = _ => false;
     public Action<string> SelectTrack = _ => { };
+    public Action<string> EditAutomation = _ => { };
     /// <summary>曲を変えずに試しに鳴らす（エフェクトの窓で値を動かしているあいだ）</summary>
     public Action<Project?> Preview = _ => { };
 
@@ -121,7 +122,11 @@ public sealed class MixerView(StackPanel root, Window owner)
         head.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = name });
         head.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = Gray, TextTrimming = TextTrimming.CharacterEllipsis, Height = 16 });
         if (select != null) head.MouseLeftButtonDown += (_, _) => select();
-        if (menu != null) head.ContextMenu = menu;
+        menu ??= new ContextMenu();
+        Item(menu, Loc.T("ui.automation"), () => EditAutomation(id));
+        head.ContextMenu = menu;
+        if (_p.Automations.Any(a => a.Owner == id && a.Points.Count > 0))
+            head.Children.Add(new TextBlock { Text = Loc.T("ui.autoMark"), FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED)), ToolTip = Loc.T("ui.autoMarkTip") });
         head.Background = Brushes.Transparent;
         sp.Children.Add(head);
 

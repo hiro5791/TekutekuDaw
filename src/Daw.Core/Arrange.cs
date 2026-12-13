@@ -29,6 +29,10 @@ public static class ArrangePainter
         return r;
     }
 
+    static readonly Brush AutoDot = Freeze(new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED)));
+    static readonly Pen AutoPen = Freeze(new Pen(Freeze(new SolidColorBrush(Color.FromArgb(0xC0, 0x7C, 0x3A, 0xED))), 1.6));
+    static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
+
     public static void Draw(DrawingContext dc, Project p, ArrangeLayout L, string? selClipId = null, Rect? preview = null)
     {
         L.TrackCount = p.Tracks.Count;
@@ -44,6 +48,34 @@ public static class ArrangePainter
         {
             var t = p.Tracks[ti];
             foreach (var c in t.Clips) DrawClip(dc, t, ti, c, L, c.Id == selClipId);
+        }
+        // オートメーション：トラックの行の上に、値の変化を線で重ねる（行の高さを最小〜最大に当てる）
+        for (int ti = 0; ti < p.Tracks.Count; ti++)
+        {
+            var t = p.Tracks[ti];
+            var autos = p.Automations.Where(a => a.Owner == t.Id && a.Points.Count > 0).ToList();
+            if (autos.Count == 0) continue;
+            var infos = p.AutoParams(t.Id);
+            double top = L.Y(ti) + 6, h = L.TrackH - 12;
+            foreach (var a in autos)
+            {
+                var info = infos.FirstOrDefault(x => x.Param == a.Param);
+                if (info == null) continue;
+                double Yv(double v) => top + h * (1 - (v - info.Min) / Math.Max(1e-9, info.Max - info.Min));
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(L.LeftW, Yv(a.Points[0].Value)), false, false);
+                    foreach (var pt in a.Points) ctx.LineTo(new Point(L.X(pt.Beat), Yv(pt.Value)), true, false);
+                    ctx.LineTo(new Point(L.Width, Yv(a.Points[^1].Value)), true, false);
+                }
+                dc.DrawGeometry(null, AutoPen, g);
+                foreach (var pt in a.Points) dc.DrawEllipse(AutoDot, null, new Point(L.X(pt.Beat), Yv(pt.Value)), 3, 3);
+                var ft = new FormattedText(info.Label, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Theme.Face, 10, AutoDot, 1.0);
+                // クリップの名前と重ならないよう、線が上のほうにあるときは線の下に書く
+                double y0 = Yv(a.Points[0].Value);
+                dc.DrawText(ft, new Point(L.X(a.Points[0].Beat) + 5, y0 - 13 < top + 14 ? y0 + 2 : y0 - 13));
+            }
         }
         if (preview is Rect pr) dc.DrawRoundedRectangle(null, PreviewEdge, pr, 4, 4);
         TimelinePainter.DrawHeader(dc, p, L);

@@ -124,6 +124,18 @@ Mixer on the second row shows every track's volume, pan and effects in one place
 
 Double-click a slider to reset it. Changes made in the mixer during playback are heard a moment later.
 
+### Automation
+
+Use automation to change a value during the song: raise the volume in the chorus, fade out at the end, open a filter gradually, and so on. Right-click a track name (on the left of the arrange view, or at the top of a mixer strip), choose Automation…, pick what to change and write one "bar:beat = value" per line.
+
+```
+1:1 = 0.8
+9:1 = 0.8
+13:1 = 0.2
+```
+
+Here the value stays at 0.8 until bar 9, then moves smoothly down to 0.2 by bar 13. "Add the current value at the cursor" inserts a line at the green cursor. You can automate volume, pan, send amounts and every effect setting. Automated values are drawn as purple lines on the track in the arrange view. An automated value follows its points instead of the slider.
+
 ## Chord track and accompaniment
 
 The purple strip in the timeline header is the chord track. Writing the song's chords here lets you see the current chord while you write a melody.
@@ -208,6 +220,7 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 | `daw mixer` | Show volume, pan, effects and sends |
 | `daw add-effect --track Vocal --type reverb --mix 0.2` | Add an effect (`--master` for the master) |
 | `daw send --track Piano --bus Reverb --level 0.3` | Send to the reverb bus |
+| `daw automation --track Melody --param volume --points "1:1=0.8, 9:1=0.2"` | Change a value during the song |
 | `daw export wav song.wav` | Export a WAV file |
 
 When the app has the same song open, commands go through the app and the changes appear on screen right away. Otherwise the command edits the song file directly.

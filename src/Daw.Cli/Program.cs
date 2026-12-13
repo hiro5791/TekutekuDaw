@@ -187,6 +187,33 @@ static class Program
             }
             case "remove-bus": Op(new JsonObject { ["op"] = "removeBus", ["bus"] = Need("bus") }); break;
             case "send": Op(new JsonObject { ["op"] = "setSend", ["track"] = Need("track"), ["bus"] = Need("bus"), ["level"] = D(Need("level")) }); break;
+            case "automation":
+            {
+                var o = new JsonObject { ["op"] = "setAutomation", ["param"] = Need("param") };
+                Target(o);
+                var pts = new JsonArray();
+                if (!Has("clear"))
+                    foreach (string part in Need("points").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var kv = part.Split('=', 2);
+                        if (kv.Length != 2) throw new DawException(Loc.T("err.autoPoint", part));
+                        pts.Add(new JsonObject { ["at"] = PosNode(kv[0]), ["value"] = D(kv[1]) });
+                    }
+                o["points"] = pts;
+                Op(o);
+                break;
+            }
+            case "automation-list":
+            {
+                var p = GetProject();
+                foreach (var a in p.Automations)
+                {
+                    string label = p.AutoParams(a.Owner).FirstOrDefault(x => x.Param == a.Param)?.Label ?? a.Param;
+                    Console.WriteLine($"{p.OwnerName(a.Owner)}  {a.Param}  ({label})");
+                    Console.WriteLine("    " + string.Join("  ", a.Points.Select(x => $"{p.FormatPos(x.Beat)}={Loc.N(x.Value)}")));
+                }
+                break;
+            }
             case "master": Op(new JsonObject { ["op"] = "setMaster", ["volume"] = D(Need("volume")) }); break;
 
             // 音色

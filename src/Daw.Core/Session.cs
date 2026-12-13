@@ -166,6 +166,7 @@ public class Session
             {
                 var t = p.FindTrack(J.Str(o, "track"));
                 p.Tracks.Remove(t);
+                p.Automations.RemoveAll(a => a.Owner == t.Id);
                 return Loc.T("op.removeTrack", t.Name);
             }
             case "moveTrack":
@@ -764,6 +765,7 @@ public class Session
             {
                 var (chain, e, owner) = p.FindEffect(J.Str(o, "effect"));
                 chain.Remove(e);
+                p.Automations.RemoveAll(a => a.Param.StartsWith(e.Id + "."));
                 return Loc.T("op.removeEffect", owner, Loc.T("fx." + e.Type));
             }
             case "moveEffect":
@@ -809,6 +811,7 @@ public class Session
                 var bus = p.FindBus(J.Str(o, "bus"));
                 p.Buses.Remove(bus);
                 foreach (var t in p.Tracks) t.Sends.Remove(bus.Id);
+                p.Automations.RemoveAll(a => a.Owner == bus.Id || a.Param == "send:" + bus.Id);
                 return Loc.T("op.removeBus", bus.Name);
             }
             case "setSend":
@@ -818,6 +821,29 @@ public class Session
                 double lvl = Math.Clamp(J.Num(o, "level") ?? throw Missing("level"), 0, 1.5);
                 if (lvl <= 0) t.Sends.Remove(bus.Id); else t.Sends[bus.Id] = lvl;
                 return Loc.T("op.setSend", t.Name, bus.Name, Loc.N(lvl));
+            }
+            case "setAutomation":
+            {
+                string owner = J.Bool(o, "master") == true ? "master" : J.Str(o, "bus") is { } bk ? p.FindBus(bk).Id : p.FindTrack(J.Str(o, "track")).Id;
+                string param = p.NormalizeParam(J.Str(o, "param") ?? throw Missing("param"));
+                var info = p.AutoParams(owner).FirstOrDefault(x => x.Param == param)
+                    ?? throw new DawException(Loc.T("err.autoParam", param, string.Join(" ", p.AutoParams(owner).Select(x => x.Param))));
+                p.Automations.RemoveAll(a => a.Owner == owner && a.Param == param);
+                var pts = new List<AutoPoint>();
+                if (o["points"] is JsonArray arr)
+                    foreach (var item in arr)
+                    {
+                        if (item is not JsonObject po) throw Missing("points");
+                        double beat = NeedPos(po, "at");
+                        double v = J.Num(po, "value") ?? throw Missing("value");
+                        if (v < info.Min - 1e-9 || v > info.Max + 1e-9) throw new DawException(Loc.T("err.paramRange", info.Label, Loc.N(info.Min), Loc.N(info.Max)));
+                        pts.Add(new AutoPoint { Beat = Math.Max(0, beat), Value = v });
+                    }
+                pts = pts.OrderBy(x => x.Beat).ToList();
+                string who = p.OwnerName(owner);
+                if (pts.Count == 0) return Loc.T("op.clearAutomation", who, info.Label);
+                p.Automations.Add(new Automation { Owner = owner, Param = param, Points = pts });
+                return Loc.T("op.setAutomation", who, info.Label, string.Join(" → ", pts.Select(x => $"{P(x.Beat)}={Loc.N(x.Value)}")));
             }
             case "setMaster":
             {

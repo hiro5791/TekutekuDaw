@@ -64,6 +64,7 @@ public static class Synth
         int frames = (int)((tm.Seconds(p.NotesEnd) + Math.Min(tail, 20)) * SampleRate);
         var master = new float[frames * 2];
         var buses = p.Buses.ToDictionary(b => b.Id, _ => (float[]?)null);
+        var ctx = new MixContext(p, tm);
         bool anySolo = p.Tracks.Any(t => t.Solo);
         foreach (var t in p.Tracks)
         {
@@ -79,54 +80,126 @@ public static class Synth
                 }
             }
             catch (DawException e) { res.Warnings.Add($"{t.Name}: {e.Message}"); continue; }
-            ApplyChain(t.Effects, buf, frames, p.Bpm, res.Warnings, t.Name);
-            Fader(buf, frames, t.Volume, t.Pan);
+            ApplyChain(ctx, t.Id, t.Effects, buf, frames, res.Warnings, t.Name);
+            Fader(buf, frames, t.Volume, t.Pan, ctx.Curve(t.Id, "volume"), ctx.Curve(t.Id, "pan"));
             res.Meters[t.Id] = Meter(buf, frames);
-            Add(master, buf, 1);
-            foreach (var (busId, amount) in t.Sends)
+            Add(master, buf, 1, null);
+            foreach (var b in p.Buses)
             {
-                if (amount <= 0 || !buses.ContainsKey(busId)) continue;
-                Add(buses[busId] ??= new float[frames * 2], buf, (float)amount);
+                var curve = ctx.Curve(t.Id, "send:" + b.Id);
+                double amount = t.Sends.GetValueOrDefault(b.Id);
+                if (amount <= 0 && curve == null) continue;
+                Add(buses[b.Id] ??= new float[frames * 2], buf, (float)amount, curve);
             }
         }
         foreach (var b in p.Buses)
         {
             var buf = buses[b.Id];
             if (buf == null || b.Mute) continue;
-            ApplyChain(b.Effects, buf, frames, p.Bpm, res.Warnings, b.Name);
-            Fader(buf, frames, b.Volume, b.Pan);
+            ApplyChain(ctx, b.Id, b.Effects, buf, frames, res.Warnings, b.Name);
+            Fader(buf, frames, b.Volume, b.Pan, ctx.Curve(b.Id, "volume"), ctx.Curve(b.Id, "pan"));
             res.Meters[b.Id] = Meter(buf, frames);
-            Add(master, buf, 1);
+            Add(master, buf, 1, null);
         }
-        ApplyChain(p.Master.Effects, master, frames, p.Bpm, res.Warnings, Loc.T("mix.master"));
-        float mv = (float)p.Master.Volume;
-        for (int i = 0; i < master.Length; i++) master[i] = (float)Math.Tanh(master[i] * mv);
+        ApplyChain(ctx, "master", p.Master.Effects, master, frames, res.Warnings, Loc.T("mix.master"));
+        Fader(master, frames, p.Master.Volume, 0, ctx.Curve("master", "volume"), null);
+        for (int i = 0; i < master.Length; i++) master[i] = (float)Math.Tanh(master[i]);
         res.Meters["master"] = Meter(master, frames);
         res.Buffer = master;
         return res;
     }
 
-    static void ApplyChain(List<Effect> chain, float[] buf, int frames, double bpm, List<string> warn, string owner)
+    /// <summary>オートメーションを引くための、曲ごとの下ごしらえ。</summary>
+    sealed class MixContext(Project p, TempoMap tm)
+    {
+        public readonly double MaxBeatSec = 60 / p.Tempos.Select(t => t.Bpm).Append(p.Bpm).Min();
+
+        public double Beat(int frame) => tm.Beat(frame / (double)SampleRate);
+
+        public double BeatSec(int frame)
+        {
+            double b = Beat(frame);
+            return (tm.Seconds(b + 0.01) - tm.Seconds(b)) / 0.01;
+        }
+
+        /// <summary>そのフレームでの値。オートメーションが無ければ null。</summary>
+        public Func<int, double>? Curve(string owner, string param)
+        {
+            var a = p.Automations.FirstOrDefault(x => x.Owner == owner && x.Param == param && x.Points.Count > 0);
+            if (a == null) return null;
+            return frame => a.At(Beat(frame));
+        }
+    }
+
+    static void ApplyChain(MixContext ctx, string ownerId, List<Effect> chain, float[] buf, int frames, List<string> warn, string owner)
     {
         foreach (var e in chain)
         {
             if (e.Bypass) continue;
-            try { FxTypes.Create(e, bpm).Process(buf, frames); }
+            var curves = new Dictionary<string, Func<int, double>?>();
+            double Par(string name, int frame)
+            {
+                if (name == "beatSec") return ctx.BeatSec(frame);
+                if (!curves.TryGetValue(name, out var c)) curves[name] = c = ctx.Curve(ownerId, e.Id + "." + name);
+                return c != null ? c(frame) : e.Get(name);
+            }
+            try { FxTypes.Create(e, Par, ctx.MaxBeatSec).Process(buf, frames); }
             catch (DawException ex) { warn.Add($"{owner}: {ex.Message}"); }
         }
     }
 
-    /// <summary>音量とパン（定パワー。中央で左右とも音量そのまま）。</summary>
-    static void Fader(float[] buf, int frames, double volume, double pan)
+    const int AutoBlock = 256;
+
+    /// <summary>音量とパン（定パワー。中央で左右とも音量そのまま）。オートメーションがあれば 256 フレームごとの値を直線でつなぐ。</summary>
+    static void Fader(float[] buf, int frames, double volume, double pan, Func<int, double>? volC, Func<int, double>? panC)
     {
-        double ang = (Math.Clamp(pan, -1, 1) + 1) * Math.PI / 4;
-        float gl = (float)(Math.Cos(ang) * Math.Sqrt(2) * volume), gr = (float)(Math.Sin(ang) * Math.Sqrt(2) * volume);
-        for (int i = 0; i < frames; i++) { buf[2 * i] *= gl; buf[2 * i + 1] *= gr; }
+        static (double L, double R) Gains(double v, double pn)
+        {
+            double ang = (Math.Clamp(pn, -1, 1) + 1) * Math.PI / 4;
+            return (Math.Cos(ang) * Math.Sqrt(2) * v, Math.Sin(ang) * Math.Sqrt(2) * v);
+        }
+        if (volC == null && panC == null)
+        {
+            var (gl, gr) = Gains(volume, pan);
+            for (int i = 0; i < frames; i++) { buf[2 * i] *= (float)gl; buf[2 * i + 1] *= (float)gr; }
+            return;
+        }
+        (double, double) At(int f) => Gains(volC?.Invoke(f) ?? volume, panC?.Invoke(f) ?? pan);
+        var (al, ar) = At(0);
+        for (int s = 0; s < frames; s += AutoBlock)
+        {
+            int e = Math.Min(frames, s + AutoBlock);
+            var (bl, br) = At(e);
+            for (int i = s; i < e; i++)
+            {
+                double t = (i - s) / (double)AutoBlock;
+                buf[2 * i] *= (float)(al + (bl - al) * t);
+                buf[2 * i + 1] *= (float)(ar + (br - ar) * t);
+            }
+            (al, ar) = (bl, br);
+        }
     }
 
-    static void Add(float[] dst, float[] src, float amount)
+    static void Add(float[] dst, float[] src, float amount, Func<int, double>? curve)
     {
-        for (int i = 0; i < dst.Length; i++) dst[i] += src[i] * amount;
+        if (curve == null)
+        {
+            for (int i = 0; i < dst.Length; i++) dst[i] += src[i] * amount;
+            return;
+        }
+        int frames = dst.Length / 2;
+        double a = curve(0);
+        for (int s = 0; s < frames; s += AutoBlock)
+        {
+            int e = Math.Min(frames, s + AutoBlock);
+            double b = curve(e);
+            for (int i = s; i < e; i++)
+            {
+                float g = (float)(a + (b - a) * (i - s) / AutoBlock);
+                dst[2 * i] += src[2 * i] * g; dst[2 * i + 1] += src[2 * i + 1] * g;
+            }
+            a = b;
+        }
     }
 
     static (float[] L, float[] R) Meter(float[] buf, int frames)
