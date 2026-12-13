@@ -59,5 +59,5 @@ dotnet build
 
 - 版は Git のタグ `v<版>` だけで決める（`Directory.Build.props` の `DawVersion`）。変更は `CHANGELOG.md` の `## [<版>]` に書く（無いとリリースが止まる）。
 - 配布物は `build/publish.ps1 -Distro Portable|Installer -Arch x64|arm64 [-Version]`。ポータブル版は exe の隣の `portable.marker` で設定を `Data\` に置く。インストーラー版だけ Velopack を入れる（`-p:DawDistro=Installer`、`DAW_VELOPACK`）。マニュアルは `build/manual.py` で HTML にして `manual\<言語>\index.html` に置く。
-- `.github/workflows/release.yml` がタグの push でビルド・確認・GitHub Releases の下書きまで行う。公開ボタンはゆかが押す。リモートのリポジトリはまだ無い（作るのはゆかの了承を取ってから）。
+- `.github/workflows/release.yml` がタグの push でビルド・確認・GitHub Releases の下書きまで行う。公開ボタンはゆかが押す（了承があれば Claude が `gh release edit --draft=false`）。リポジトリは https://github.com/hiro5791/TekutekuDaw （公開、2026-12-13 ゆかの了承で作成）。v0.1.0 を 2026-12-13 に公開した。
 - `.ps1` は BOM 付きの UTF-8 にする（Windows PowerShell 5.1 が日本語のコメントで引数を読み違える）。
