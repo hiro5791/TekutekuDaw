@@ -67,7 +67,7 @@ public class Session
     {
         if (File.Exists(path)) throw new DawException(Loc.T("err.exists", path));
         var p = new Project { Title = title, Bpm = bpm };
-        if (withTrack) p.Tracks.Add(new Track { Id = p.NewId("t"), Name = Loc.T("track.melody"), Instrument = "lead" });
+        if (withTrack) p.Tracks.Add(new Track { Id = p.NewId("t"), Name = Loc.T("track.melody"), Instrument = "piano" });
         // 最初からリバーブとディレイのバスを用意しておく（センドで送るだけで使える）
         p.Buses.Add(new Bus { Id = p.NewId("b"), Name = Loc.T("bus.reverb"), Effects = [new Effect { Id = p.NewId("f"), Type = "reverb", Params = { ["mix"] = 1 } }] });
         p.Buses.Add(new Bus { Id = p.NewId("b"), Name = Loc.T("bus.delay"), Effects = [new Effect { Id = p.NewId("f"), Type = "delay", Params = { ["mix"] = 1 } }] });
@@ -254,7 +254,7 @@ public class Session
             {
                 string name = J.Str(o, "name") ?? Loc.T("track.default", p.Tracks.Count + 1);
                 if (p.Tracks.Any(t => t.Name == name)) throw new DawException(Loc.T("err.trackExists", name));
-                string inst = J.Str(o, "instrument") ?? "lead";
+                string inst = J.Str(o, "instrument") ?? "piano";
                 CheckInstrument(inst);
                 p.Tracks.Add(new Track { Id = p.NewId("t"), Name = name, Instrument = inst });
                 return Loc.T("op.addTrack", name);

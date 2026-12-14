@@ -13,6 +13,7 @@ The release workflow uses the section for the tagged version as the release note
 
 ### Changed
 
+- New songs and new tracks now start with the Piano sound instead of Lead. A familiar sound makes it easier to hear which note is which.
 - A song now opens in the view and with the track you had when you last closed it. A song opened for the first time starts in the piano roll, ready for placing notes. Before, a song that already had notes always opened in the Arrange view.
 - In the piano roll, a new note gets the length of the note you last clicked, resized or drew, as in Logic Pro and FL Studio, and the Note length box follows it. You also set a note's length as you place it by dragging to the right before letting go.
 - Note length now offers dotted notes (dotted half, quarter and eighth), thirty-second notes and triplets (half, quarter, eighth and sixteenth), so one click places them. Choosing a length the grid does not fit also switches the grid, for example to an eighth-note triplet grid for triplets.
