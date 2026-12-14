@@ -172,9 +172,9 @@ public class PianoRollControl : TimelineControl
             CaptureMouse();
             return;
         }
-        Player.Preview(t, P?.BaseDir, pitch);
         if (Layout.Drum)
         {
+            Player.Preview(t, P?.BaseDir, pitch);
             Apply(new JsonObject
             {
                 ["op"] = "addNotes", ["track"] = t.Id,
@@ -240,6 +240,8 @@ public class PianoRollControl : TimelineControl
                     ["notes"] = new JsonArray(new JsonObject { ["pitch"] = _newPitch, ["start"] = _newAbs, ["length"] = _newLen }),
                 });
                 if (_moved) PickLength(_newLen);
+                // 鳴らすのは離したとき（長さを決めてから聞こえるように。2026-12-14 ゆか「ドラッグしたとき、音が先になってしまう」）
+                Player.Preview(t, P?.BaseDir, _newPitch);
             }
             InvalidateVisual();
             return;

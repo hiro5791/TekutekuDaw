@@ -15,7 +15,7 @@ The release workflow uses the section for the tagged version as the release note
 
 - New songs and new tracks now start with the Piano sound instead of Lead. A familiar sound makes it easier to hear which note is which.
 - A song now opens in the view and with the track you had when you last closed it. A song opened for the first time starts in the piano roll, ready for placing notes. Before, a song that already had notes always opened in the Arrange view.
-- In the piano roll, a new note gets the length of the note you last clicked, resized or drew, as in Logic Pro and FL Studio, and the Note length box follows it. You also set a note's length as you place it by dragging to the right before letting go.
+- In the piano roll, a new note gets the length of the note you last clicked, resized or drew, as in Logic Pro and FL Studio, and the Note length box follows it. You also set a note's length as you place it by dragging to the right before letting go. The note sounds when you let go, not when you press.
 - Note length now offers dotted notes (dotted half, quarter and eighth), thirty-second notes and triplets (half, quarter, eighth and sixteenth), so one click places them. Choosing a length the grid does not fit also switches the grid, for example to an eighth-note triplet grid for triplets.
 - The keyboard on the left of the piano roll now looks like a piano: black keys are shorter than white keys, and each white key reaches behind its neighboring black keys. Note rows stay where they were.
 - New songs are saved as `song name.tkdaw` instead of `song name.tkd.json`, so Windows can tell them apart from other JSON files. The contents are the same JSON as before. Songs saved as `.tkd.json` by version 0.1.0 still open and keep their name.
