@@ -190,6 +190,7 @@
   "len.thirtySecond": "Тридцать вторая нота",
   "len.halfTriplet": "Триоль половинными",
   "len.sixteenthTriplet": "Триоль шестнадцатыми",
+  "len.beats": "{0} доли",
 
   "msg.exported": "Экспортировано: {0}",
   "msg.renderWarn": "Не удалось воспроизвести некоторые дорожки: {0}",

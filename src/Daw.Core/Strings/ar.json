@@ -190,6 +190,7 @@
   "len.thirtySecond": "ذات الأسنان الثلاثة",
   "len.halfTriplet": "ثلاثية بيضاء",
   "len.sixteenthTriplet": "ثلاثية ذات السنين",
+  "len.beats": "{0} نبضات",
 
   "msg.exported": "تم التصدير: {0}",
   "msg.renderWarn": "تعذّر تشغيل بعض المسارات: {0}",

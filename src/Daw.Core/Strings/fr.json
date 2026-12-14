@@ -190,6 +190,7 @@
   "len.thirtySecond": "Triple croche",
   "len.halfTriplet": "Triolet de blanches",
   "len.sixteenthTriplet": "Triolet de doubles croches",
+  "len.beats": "{0} temps",
 
   "msg.exported": "Exporté : {0}",
   "msg.renderWarn": "Certaines pistes n'ont pas pu être jouées : {0}",

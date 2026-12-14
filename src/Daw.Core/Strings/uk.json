@@ -190,6 +190,7 @@
   "len.thirtySecond": "Тридцять друга нота",
   "len.halfTriplet": "Тріоль половинними",
   "len.sixteenthTriplet": "Тріоль шістнадцятими",
+  "len.beats": "{0} долі",
 
   "msg.exported": "Експортовано: {0}",
   "msg.renderWarn": "Деякі доріжки не вдалося відтворити: {0}",

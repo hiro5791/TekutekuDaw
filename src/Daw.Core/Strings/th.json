@@ -190,6 +190,7 @@
   "len.thirtySecond": "โน้ตเขบ็ต 3 ชั้น",
   "len.halfTriplet": "ทริปเล็ตตัวขาว",
   "len.sixteenthTriplet": "ทริปเล็ตเขบ็ต 2 ชั้น",
+  "len.beats": "{0} จังหวะ",
 
   "msg.exported": "ส่งออกแล้ว: {0}",
   "msg.renderWarn": "บางแทร็กไม่สามารถเล่นได้: {0}",

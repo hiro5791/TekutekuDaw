@@ -190,6 +190,7 @@
   "len.thirtySecond": "Fusa",
   "len.halfTriplet": "Tercina de mínimas",
   "len.sixteenthTriplet": "Tercina de semicolcheias",
+  "len.beats": "{0} tempos",
 
   "msg.exported": "Exportado: {0}",
   "msg.renderWarn": "Algumas faixas não puderam ser tocadas: {0}",

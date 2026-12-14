@@ -190,6 +190,7 @@
   "len.thirtySecond": "سه‌لاچنگ",
   "len.halfTriplet": "تریوله سفید",
   "len.sixteenthTriplet": "تریوله دولاچنگ",
+  "len.beats": "{0} ضرب",
 
   "msg.exported": "خروجی گرفته شد: {0}",
   "msg.renderWarn": "برخی ترک‌ها پخش نشدند: {0}",

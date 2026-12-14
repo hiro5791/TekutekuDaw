@@ -190,6 +190,7 @@
   "len.thirtySecond": "Harmincketted kotta",
   "len.halfTriplet": "Fél triola",
   "len.sixteenthTriplet": "Tizenhatod triola",
+  "len.beats": "{0} ütés",
 
   "msg.exported": "Exportálva: {0}",
   "msg.renderWarn": "Néhány sávot nem sikerült lejátszani: {0}",

@@ -190,6 +190,7 @@
   "len.thirtySecond": "Fusa",
   "len.halfTriplet": "Tresillo de blancas",
   "len.sixteenthTriplet": "Tresillo de semicorcheas",
+  "len.beats": "{0} tiempos",
 
   "msg.exported": "Exportado: {0}",
   "msg.renderWarn": "Algunas pistas no se pudieron reproducir: {0}",

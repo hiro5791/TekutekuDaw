@@ -190,6 +190,7 @@
   "len.thirtySecond": "Biscroma",
   "len.halfTriplet": "Terzina di minime",
   "len.sixteenthTriplet": "Terzina di semicrome",
+  "len.beats": "{0} movimenti",
 
   "msg.exported": "Esportato: {0}",
   "msg.renderWarn": "Alcune tracce non sono state riprodotte: {0}",

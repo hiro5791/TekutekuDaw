@@ -190,6 +190,7 @@
   "len.thirtySecond": "Τριακοστό δεύτερο",
   "len.halfTriplet": "Τρίηχο μισών",
   "len.sixteenthTriplet": "Τρίηχο δεκάτων έκτων",
+  "len.beats": "{0} χτύποι",
 
   "msg.exported": "Έγινε εξαγωγή: {0}",
   "msg.renderWarn": "Ορισμένα κομμάτια δεν αναπαράχθηκαν: {0}",

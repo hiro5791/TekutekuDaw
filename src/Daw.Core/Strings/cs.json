@@ -190,6 +190,7 @@
   "len.thirtySecond": "Dvaatřicetinová nota",
   "len.halfTriplet": "Půlová triola",
   "len.sixteenthTriplet": "Šestnáctinová triola",
+  "len.beats": "{0} dob",
 
   "msg.exported": "Exportováno: {0}",
   "msg.renderWarn": "Některé stopy nebylo možné přehrát: {0}",

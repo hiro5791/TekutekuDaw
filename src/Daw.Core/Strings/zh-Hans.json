@@ -190,6 +190,7 @@
   "len.thirtySecond": "三十二分音符",
   "len.halfTriplet": "二分音符三连音",
   "len.sixteenthTriplet": "十六分音符三连音",
+  "len.beats": "{0} 拍",
 
   "msg.exported": "已导出：{0}",
   "msg.renderWarn": "部分轨道无法播放：{0}",

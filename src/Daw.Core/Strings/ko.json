@@ -190,6 +190,7 @@
   "len.thirtySecond": "32분음표",
   "len.halfTriplet": "2분음표 셋잇단",
   "len.sixteenthTriplet": "16분음표 셋잇단",
+  "len.beats": "{0}박",
 
   "msg.exported": "내보냄: {0}",
   "msg.renderWarn": "재생할 수 없는 트랙이 있습니다: {0}",

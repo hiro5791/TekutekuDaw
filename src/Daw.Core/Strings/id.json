@@ -190,6 +190,7 @@
   "len.thirtySecond": "Not sepertiga puluh dua",
   "len.halfTriplet": "Triplet setengah",
   "len.sixteenthTriplet": "Triplet seperenam belas",
+  "len.beats": "{0} ketukan",
 
   "msg.exported": "Diekspor: {0}",
   "msg.renderWarn": "Beberapa trek tidak dapat diputar: {0}",

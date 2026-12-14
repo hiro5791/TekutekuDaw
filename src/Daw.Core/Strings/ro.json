@@ -190,6 +190,7 @@
   "len.thirtySecond": "Treizecişidoime",
   "len.halfTriplet": "Triolet de doimi",
   "len.sixteenthTriplet": "Triolet de şaisprezecimi",
+  "len.beats": "{0} timpi",
 
   "msg.exported": "Exportat: {0}",
   "msg.renderWarn": "Unele piste nu au putut fi redate: {0}",

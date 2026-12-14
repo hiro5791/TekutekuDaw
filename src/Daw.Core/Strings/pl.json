@@ -190,6 +190,7 @@
   "len.thirtySecond": "Trzydziestodwójka",
   "len.halfTriplet": "Triola półnutowa",
   "len.sixteenthTriplet": "Triola szesnastkowa",
+  "len.beats": "{0} miar",
 
   "msg.exported": "Wyeksportowano: {0}",
   "msg.renderWarn": "Nie udało się odtworzyć niektórych ścieżek: {0}",

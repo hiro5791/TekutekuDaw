@@ -190,6 +190,7 @@
   "len.thirtySecond": "Nốt móc ba",
   "len.halfTriplet": "Chùm ba nốt trắng",
   "len.sixteenthTriplet": "Chùm ba nốt móc kép",
+  "len.beats": "{0} phách",
 
   "msg.exported": "Đã xuất: {0}",
   "msg.renderWarn": "Không phát được một số track: {0}",

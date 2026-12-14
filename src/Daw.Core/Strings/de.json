@@ -190,6 +190,7 @@
   "len.thirtySecond": "Zweiunddreißigstelnote",
   "len.halfTriplet": "Halbe-Triole",
   "len.sixteenthTriplet": "Sechzehntel-Triole",
+  "len.beats": "{0} Schläge",
 
   "msg.exported": "Exportiert: {0}",
   "msg.renderWarn": "Einige Spuren konnten nicht abgespielt werden: {0}",

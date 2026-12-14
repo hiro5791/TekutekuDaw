@@ -47,7 +47,7 @@
   "ui.history": "History",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Blue: notes you placed.  Orange: notes Claude placed.",
-  "ui.hint": "Piano roll: click to add a note. Drag to move, drag the right edge to resize. Right-click to delete. Top strip: click for the cursor, double-click for a marker. Double-click the chord strip for a chord.",
+  "ui.hint": "Piano roll: click to add a note (drag right to set its length). Drag to move, drag the right edge to resize. Right-click to delete. Top strip: click for the cursor, double-click for a marker. Double-click the chord strip for a chord.",
   "ui.apiOn": "Accepting commands from Claude (port {0})",
   "ui.apiOff": "Not accepting commands from Claude (port {0} is in use)",
   "ui.fileWav": "WAV files",
@@ -190,6 +190,7 @@
   "len.thirtySecond": "Thirty-second note",
   "len.halfTriplet": "Half-note triplet",
   "len.sixteenthTriplet": "Sixteenth-note triplet",
+  "len.beats": "{0} beats",
 
   "msg.exported": "Exported: {0}",
   "msg.renderWarn": "Some tracks could not be played: {0}",

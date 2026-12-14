@@ -80,7 +80,8 @@ public class KeysControl : FrameworkElement
 }
 
 /// <summary>
-/// ピアノロール。クリックで音を置く、ドラッグで移動、右端をドラッグで長さ、右クリックで削除。
+/// ピアノロール。クリックで音を置く（そのまま右へドラッグすると長さも決まる）、ドラッグで移動、右端をドラッグで長さ、右クリックで削除。
+/// 新しく置く音の長さは、最後に触った音（クリック・長さの変更・ドラッグで置いた音）の長さになる（Logic Pro・FL Studio と同じ）。
 /// ドラムのトラックでは、マス目をクリックするたびに音を置く・消すを切り替える。
 /// </summary>
 public class PianoRollControl : TimelineControl
@@ -90,8 +91,12 @@ public class PianoRollControl : TimelineControl
     public string? TrackId;
     public double NewNoteLength = 1, Grid = 0.25;
     public bool ShowScale = true;
+    /// <summary>音に触って、新しく置く音の長さが変わったとき（MainWindow が「音の長さ」の欄を合わせる）</summary>
+    public event Action<double>? LengthPicked;
 
     PlacedNote? _drag;
+    bool _creating;
+    Point _downPt;
     bool _resize, _moved;
     double _grab, _newAbs, _newLen;
     int _newPitch;
@@ -110,6 +115,11 @@ public class PianoRollControl : TimelineControl
     {
         if (P == null) return;
         PianoRollPainter.Draw(dc, P, Selected, Layout, ShowScale, Grid, SelChordId);
+        if (_creating)
+        {
+            var r = new Rect(Layout.X(_newAbs), Layout.Y(_newPitch), Math.Max(3, _newLen * Layout.PxPerBeat), Layout.RowH);
+            dc.DrawRoundedRectangle(Theme.UserGhost, Theme.SelectedEdge, r, 2, 2);
+        }
         if (_drag != null && _moved)
         {
             var r = new Rect(Layout.X(_newAbs), Layout.Y(_newPitch), Math.Max(3, _newLen * Layout.PxPerBeat), Layout.RowH);
@@ -158,20 +168,45 @@ public class PianoRollControl : TimelineControl
             _resize = pt.X > Layout.X(h.End) - 7;
             _grab = beat - h.Start;
             _newAbs = h.Start; _newLen = h.Length; _newPitch = h.Pitch;
+            PickLength(h.Length);   // 触った音の長さを、次に置く音の長さにする
             CaptureMouse();
             return;
         }
         Player.Preview(t, P?.BaseDir, pitch);
-        Apply(new JsonObject
+        if (Layout.Drum)
         {
-            ["op"] = "addNotes", ["track"] = t.Id,
-            ["notes"] = new JsonArray(new JsonObject { ["pitch"] = pitch, ["start"] = Floor(beat), ["length"] = Layout.Drum ? Grid : NewNoteLength }),
-        });
+            Apply(new JsonObject
+            {
+                ["op"] = "addNotes", ["track"] = t.Id,
+                ["notes"] = new JsonArray(new JsonObject { ["pitch"] = pitch, ["start"] = Floor(beat), ["length"] = Grid }),
+            });
+            return;
+        }
+        // 離したときに置く。そのまま右へドラッグすると、その長さになる
+        _creating = true; _moved = false; _downPt = pt;
+        _newAbs = Floor(beat); _newLen = NewNoteLength; _newPitch = pitch;
+        CaptureMouse();
+        InvalidateVisual();
+    }
+
+    void PickLength(double len)
+    {
+        if (Layout.Drum || len <= 0 || Math.Abs(len - NewNoteLength) < 1e-9) return;
+        NewNoteLength = len;
+        LengthPicked?.Invoke(len);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var pt = e.GetPosition(this);
+        if (_creating)
+        {
+            if (!_moved && Math.Abs(pt.X - _downPt.X) < 4) return;   // 少し動いただけならクリックのまま
+            _moved = true;
+            _newLen = Math.Max(Grid, Round(Layout.BeatAt(pt.X) - _newAbs));
+            InvalidateVisual();
+            return;
+        }
         if (_drag is not { } d)
         {
             var h = Hit(pt);
@@ -193,10 +228,27 @@ public class PianoRollControl : TimelineControl
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
+        if (e.ChangedButton == MouseButton.Left && _creating)
+        {
+            _creating = false;
+            ReleaseMouseCapture();
+            if (Selected is { } t)
+            {
+                Apply(new JsonObject
+                {
+                    ["op"] = "addNotes", ["track"] = t.Id,
+                    ["notes"] = new JsonArray(new JsonObject { ["pitch"] = _newPitch, ["start"] = _newAbs, ["length"] = _newLen }),
+                });
+                if (_moved) PickLength(_newLen);
+            }
+            InvalidateVisual();
+            return;
+        }
         if (e.ChangedButton != MouseButton.Left || _drag is not { } d) return;
         _drag = null;
         ReleaseMouseCapture();
         bool changed = Math.Abs(_newAbs - d.Start) > 1e-9 || Math.Abs(_newLen - d.Length) > 1e-9 || _newPitch != d.Pitch;
+        if (_moved && changed && _resize) PickLength(_newLen);
         if (_moved && changed)
         {
             double repOffset = d.Start - (d.Clip.Start + d.Note.Start);   // ループの繰り返しをつかんだときのずれ

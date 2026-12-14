@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         _trackId = Session.Project.Tracks.FirstOrDefault()?.Id;
 
         Roll.Session = Session;
+        Roll.LengthPicked += Roll_LengthPicked;
         Arrange.Session = Session;
         Headers.Session = Session;
         Velocity.Session = Session;
@@ -140,9 +141,7 @@ public partial class MainWindow : Window
         ApiText.Text = Loc.T(_apiOn ? "ui.apiOn" : "ui.apiOff", ApiServer.Port);
         ApplyRecordLanguage();
 
-        int li = LengthCombo.SelectedIndex < 0 ? QuarterIndex : LengthCombo.SelectedIndex;
-        LengthCombo.ItemsSource = LengthKeys.Select(k => Loc.T(k)).ToList();
-        LengthCombo.SelectedIndex = li;
+        RefreshLengthItems(LengthCombo.SelectedIndex < 0 ? QuarterIndex : LengthCombo.SelectedIndex);
         int gi = GridCombo.SelectedIndex < 0 ? 2 : GridCombo.SelectedIndex;
         GridCombo.ItemsSource = GridKeys.Select(k => Loc.T(k)).ToList();
         GridCombo.SelectedIndex = gi;
@@ -549,9 +548,34 @@ public partial class MainWindow : Window
         catch (DawException ex) { StatusText.Text = ex.Message; }
     }
 
+    /// <summary>一覧に無い長さ（音の右端を好きな所までドラッグしたときなど）。一覧の最後に「1.25拍」のように出す</summary>
+    double? _customLength;
+
+    void RefreshLengthItems(int select)
+    {
+        var items = LengthKeys.Select(k => Loc.T(k)).ToList();
+        if (_customLength is { } c) items.Add(Loc.T("len.beats", Math.Round(c, 2).ToString(System.Globalization.CultureInfo.CurrentCulture)));
+        _refreshingLength = true;
+        LengthCombo.ItemsSource = items;
+        LengthCombo.SelectedIndex = Math.Min(select, items.Count - 1);
+        _refreshingLength = false;
+    }
+    bool _refreshingLength;
+
+    /// <summary>ピアノロールで音に触ったとき：その長さを「音の長さ」の欄に出す</summary>
+    void Roll_LengthPicked(double len)
+    {
+        int i = Array.FindIndex(Lengths, l => Math.Abs(l - len) < 1e-6);
+        if (i >= 0) { _customLength = null; RefreshLengthItems(i); LengthCombo_Changed(LengthCombo, null!); return; }
+        _customLength = len;
+        RefreshLengthItems(LengthKeys.Length);
+    }
+
     void LengthCombo_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (LengthCombo.SelectedIndex < 0) return;
+        if (LengthCombo.SelectedIndex < 0 || _refreshingLength) return;
+        if (LengthCombo.SelectedIndex >= Lengths.Length) { if (_customLength is { } c) Roll.NewNoteLength = c; return; }
+        if (_customLength != null) { _customLength = null; RefreshLengthItems(LengthCombo.SelectedIndex); }
         Roll.NewNoteLength = Lengths[LengthCombo.SelectedIndex];
         // 置く位置が音の長さの区切りに合うように、マス目が粗すぎるときや3連とふつうが食い違うときはマス目を合わせる
         double len = Lengths[LengthCombo.SelectedIndex];

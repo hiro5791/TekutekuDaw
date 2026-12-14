@@ -190,6 +190,7 @@
   "len.thirtySecond": "Otuz ikilik nota",
   "len.halfTriplet": "İkilik triyole",
   "len.sixteenthTriplet": "On altılık triyole",
+  "len.beats": "{0} vuruş",
 
   "msg.exported": "Dışa aktarıldı: {0}",
   "msg.renderWarn": "Bazı parçalar çalınamadı: {0}",
