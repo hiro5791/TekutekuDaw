@@ -10,6 +10,10 @@ The release workflow uses the section for the tagged version as the release note
 
 - Help > Support development: opens the GitHub Sponsors or Ko-fi page in the browser. The app shows it only in this menu and handles no payment details; every feature stays free.
 
+### Changed
+
+- The keyboard on the left of the piano roll now looks like a piano: black keys are shorter than white keys, and each white key reaches behind its neighboring black keys. Note rows stay where they were.
+
 ## [0.1.0] - 2026-12-13
 
 First release.

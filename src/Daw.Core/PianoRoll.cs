@@ -31,8 +31,10 @@ public static class Theme
     public static readonly Brush RowShade = B("#EEF1F5"), OutOfScale = B("#E6E9ED"), RootRow = B("#E3EEFF");
     public static readonly Brush RulerBg = B("#F7F8FA"), ChordLaneBg = B("#FBFAF6"), ChordFill = B("#EDE9FE"), MarkerFill = B("#FDE68A");
     public static readonly Brush ClipTint = B("#143B82F6"), Selected = B("#1F2937");
+    public static readonly Brush KeyBlack = B("#2B3038");
     public static readonly Pen BeatLine = P("#E1E5EA"), SubLine = P("#F0F2F5"), BarLine = P("#9AA3AF"), OctaveLine = P("#C9CFD8");
     public static readonly Pen NoteEdge = P("#1F2937", 0.8), HeaderEdge = P("#C9CFD8"), ChordEdge = P("#A78BFA"), MarkerEdge = P("#D97706");
+    public static readonly Pen KeyEdge = P("#B8C0CC");
     public static readonly Pen ClipStart = P("#3B82F6", 1.5), SelectedEdge = P("#111827", 2.5), Dash;
     static readonly Brush[] Palette = [B("#3B82F6"), B("#F97316"), B("#10B981"), B("#A855F7"), B("#EF4444"), B("#EAB308"), B("#06B6D4"), B("#EC4899")];
 
@@ -265,18 +267,54 @@ public static class PianoRollPainter
     /// <summary>左端の鍵盤（音の名前つき）。ドラムのときは楽器の名前。</summary>
     public static void DrawKeys(DrawingContext dc, RollLayout L, double width)
     {
-        for (int i = 0; i < L.Rows.Length; i++)
+        if (L.Drum)
+        {
+            for (int i = 0; i < L.Rows.Length; i++)
+            {
+                double y = L.TopH + i * L.RowH;
+                dc.DrawRectangle(Theme.White, Theme.BeatLine, new Rect(0, y, width, L.RowH));
+                dc.DrawText(Theme.Ft(Drums.Name(L.Rows[i]), 11, Theme.Text), new Point(5, y + (L.RowH - 15) / 2));
+            }
+        }
+        else DrawPianoKeys(dc, L, width);
+        dc.DrawRectangle(Theme.RulerBg, Theme.HeaderEdge, new Rect(0, L.StickyTop, width, L.TopH));
+    }
+
+    /// <summary>
+    /// ピアノの鍵盤の形で描く。黒鍵は白鍵より短く、白鍵は隣の黒鍵の後ろまで伸びる
+    /// （ミとファ、シとドのあいだだけは白鍵どうしが直接となり合う）。音の行の位置は変えない。
+    /// </summary>
+    static void DrawPianoKeys(DrawingContext dc, RollLayout L, double width)
+    {
+        int n = L.Rows.Length;
+        double top = L.TopH, h = L.RowH, blackW = Math.Round(width * 0.62);
+        bool Black(int i) => i >= 0 && i < n && Pitch.IsBlack(L.Rows[i]);
+        dc.DrawRectangle(Theme.White, null, new Rect(0, top, width, n * h));
+        // 白鍵どうしの境目：黒鍵をはさむところは黒鍵の真ん中、はさまないところは行の境目
+        for (int i = 0; i < n; i++)
+        {
+            if (Black(i)) continue;
+            double y = top + (i + 1) * h + (Black(i + 1) ? h / 2 : 0);
+            if (i + 1 < n) dc.DrawLine(Theme.KeyEdge, new Point(0, y), new Point(width, y));
+        }
+        for (int i = 0; i < n; i++)
         {
             int pitch = L.Rows[i];
-            double y = L.TopH + i * L.RowH;
-            bool black = !L.Drum && Pitch.IsBlack(pitch);
-            dc.DrawRectangle(black ? Theme.Text : Theme.White, Theme.BeatLine, new Rect(0, y, width, L.RowH));
-            if (L.Drum)
-                dc.DrawText(Theme.Ft(Drums.Name(pitch), 11, Theme.Text), new Point(5, y + (L.RowH - 15) / 2));
-            else if (L.RowH >= 12 && (!black || width >= 50))
-                dc.DrawText(Theme.Ft(Pitch.Name(pitch), pitch % 12 == 0 ? 10.5 : 9, black ? Theme.TextLight : Theme.Text), new Point(4, y));
+            double y = top + i * h;
+            if (Black(i))
+            {
+                dc.DrawRoundedRectangle(Theme.KeyBlack, null, new Rect(0, y + 0.5, blackW, h - 1), 2, 2);
+                if (h >= 12 && blackW >= 30)
+                    dc.DrawText(Theme.Ft(Pitch.Name(pitch), 9, Theme.TextLight), new Point(4, y));
+            }
+            else if (h >= 12)
+            {
+                // 白鍵の名前は黒鍵に隠れない右寄りに書く（ドだけ少し大きく）
+                var ft = Theme.Ft(Pitch.Name(pitch), pitch % 12 == 0 ? 10.5 : 9, pitch % 12 == 0 ? Theme.Text : Theme.TextSub);
+                dc.DrawText(ft, new Point(Math.Max(blackW + 2, width - ft.Width - 4), y + (h - ft.Height) / 2));
+            }
         }
-        dc.DrawRectangle(Theme.RulerBg, Theme.HeaderEdge, new Rect(0, L.StickyTop, width, L.TopH));
+        dc.DrawLine(Theme.KeyEdge, new Point(width - 0.5, top), new Point(width - 0.5, top + n * h));
     }
 
     /// <summary>ピアノロールを PNG に書き出す。音のある範囲だけを切り出す。STA スレッドで呼ぶこと。</summary>
