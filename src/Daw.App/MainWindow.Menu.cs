@@ -246,7 +246,7 @@ public partial class MainWindow
 
     void OpenDialog()
     {
-        var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileProject") + "|*.tkd.json", InitialDirectory = Directory.Exists(Session.DefaultDir) ? Session.DefaultDir : "" };
+        var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileProject") + "|" + Session.FileFilter, InitialDirectory = Directory.Exists(Session.DefaultDir) ? Session.DefaultDir : "" };
         if (dlg.ShowDialog(this) == true) OpenProject(dlg.FileName);
     }
 
@@ -260,7 +260,7 @@ public partial class MainWindow
     public void OpenProject(string path)
     {
         path = Path.GetFullPath(path);
-        if (path.Equals(Session.FilePath, StringComparison.OrdinalIgnoreCase)) return;
+        if (path.Equals(Session.FilePath, StringComparison.OrdinalIgnoreCase)) { BringToFront(this); return; }
         try { ProjectIO.Load(path); }   // 開けるか先に確かめる
         catch (Exception e) when (e is IOException or JsonException or DawException or UnauthorizedAccessException)
         {
@@ -275,5 +275,13 @@ public partial class MainWindow
         Application.Current.MainWindow = w;
         w.Show();
         Close();
+        BringToFront(w);
+    }
+
+    /// <summary>エクスプローラーで曲をダブルクリックしたときなど、外から開いたときに窓を前に出す。</summary>
+    static void BringToFront(Window w)
+    {
+        if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+        w.Activate();
     }
 }

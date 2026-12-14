@@ -9,10 +9,17 @@ The release workflow uses the section for the tagged version as the release note
 ### Added
 
 - Help > Support development: opens the GitHub Sponsors or Ko-fi page in the browser. The app shows it only in this menu and handles no payment details; every feature stays free.
+- Double-click a song file in File Explorer to open it (installer and Microsoft Store versions). If the app is already running, the song opens in that window instead of a second copy of the app.
 
 ### Changed
 
 - The keyboard on the left of the piano roll now looks like a piano: black keys are shorter than white keys, and each white key reaches behind its neighboring black keys. Note rows stay where they were.
+- New songs are saved as `song name.tkdaw` instead of `song name.tkd.json`, so Windows can tell them apart from other JSON files. The contents are the same JSON as before. Songs saved as `.tkd.json` by version 0.1.0 still open and keep their name.
+
+### Fixed
+
+- In English and the other non-Japanese languages, folder paths showed "¥" instead of "\". The app now uses a Latin font for those languages and keeps the Japanese font for Japanese text.
+- `daw open` sometimes reported "Error while copying content to a stream" even though the song opened: the app closed the connection before the reply was sent.
 
 ## [0.1.0] - 2026-12-13
 

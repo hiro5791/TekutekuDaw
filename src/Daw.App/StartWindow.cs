@@ -22,7 +22,7 @@ public static class StartWindow
         var w = new Window
         {
             Title = Loc.T("app.name"), Width = 720, Height = 460, WindowStartupLocation = WindowStartupLocation.CenterScreen,
-            FontFamily = new FontFamily("Yu Gothic UI, Segoe UI"), FontSize = 13, Background = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xF8)),
+            FontFamily = new FontFamily(Loc.UiFont), FontSize = 13, Background = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xF8)),
             FlowDirection = Loc.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, ResizeMode = ResizeMode.CanResize, MinWidth = 520, MinHeight = 340,
         };
         try { w.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/app.ico")); } catch (Exception) { }
@@ -79,7 +79,7 @@ public static class StartWindow
         };
         openBtn.Click += (_, _) =>
         {
-            var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileProject") + "|*.tkd.json", InitialDirectory = Directory.Exists(Session.DefaultDir) ? Session.DefaultDir : "" };
+            var dlg = new OpenFileDialog { Filter = Loc.T("ui.fileProject") + "|" + Session.FileFilter, InitialDirectory = Directory.Exists(Session.DefaultDir) ? Session.DefaultDir : "" };
             if (dlg.ShowDialog(w) == true) { result = dlg.FileName; w.Close(); }
         };
         w.ShowDialog();

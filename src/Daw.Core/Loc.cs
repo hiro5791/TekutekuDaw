@@ -25,6 +25,12 @@ public static class Loc
 
     public static string Lang { get; private set; } = "ja";
     public static bool IsRtl => Lang is "ar" or "fa";
+
+    /// <summary>
+    /// 画面の文字。日本語の文字（Yu Gothic UI）は「\」を「¥」の形で描くので、日本語のとき以外は英字を Segoe UI で描き、
+    /// 日本語の字（曲名など）だけ Yu Gothic UI にまかせる。
+    /// </summary>
+    public static string UiFont => Lang == "ja" ? "Yu Gothic UI, Segoe UI" : "Segoe UI, Yu Gothic UI";
     public static event Action? Changed;
 
     static Dictionary<string, string> Load(string code)

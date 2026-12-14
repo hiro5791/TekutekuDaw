@@ -104,6 +104,7 @@ public partial class MainWindow : Window
     {
         _refreshing = true;
         FlowDirection = Loc.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        FontFamily = new FontFamily(Loc.UiFont);
         PlayBtn.Content = Loc.T("ui.play");
         StopBtn.Content = Loc.T("ui.stop");
         TempoLabel.Text = Loc.T("ui.tempo");
@@ -310,6 +311,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Claude のコマンドからの依頼を処理する（画面のスレッドで呼ばれる）。</summary>
+    /// <summary>
+    /// 返事を返したあとにすること（別の曲を開くなど）。曲を開き直すと受け口を閉じるので、
+    /// 先に開くと返事が届かず、頼んだ側は「届かなかった」と思ってしまう。ApiServer が返事のあとに呼ぶ。
+    /// </summary>
+    Action? _afterApi;
+    public Action? TakeAfterApi() { var a = _afterApi; _afterApi = null; return a; }
+
     public JsonObject HandleApi(string path, JsonObject body)
     {
         switch (path)
@@ -344,13 +352,13 @@ public partial class MainWindow : Window
             {
                 string file = body["path"]?.ToString() ?? throw new DawException(Loc.T("err.missing", "path"));
                 ProjectIO.Load(file);
-                Dispatcher.BeginInvoke(() => OpenProject(file));
+                _afterApi = () => OpenProject(file);
                 return Ok(Loc.T("msg.opening", Path.GetFileName(file).Split('.')[0]));
             }
             case "/save-as":
             {
                 string file = Session.SaveAs(body["dir"]?.ToString() ?? Session.DefaultDir, body["name"]?.ToString() ?? throw new DawException(Loc.T("err.missing", "name")));
-                Dispatcher.BeginInvoke(() => OpenProject(file));
+                _afterApi = () => OpenProject(file);
                 return Ok(Loc.T("cli.created", file));
             }
             case "/rec-settings": return Ok(SetRecordSettings(body));

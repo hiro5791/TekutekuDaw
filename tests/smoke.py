@@ -5,6 +5,7 @@
 アプリは開いていなくてよい（一時フォルダのプロジェクトを直接書き換える）。numpy を使う。
 """
 import json
+import shutil
 import os
 import struct
 import subprocess
@@ -395,17 +396,25 @@ check("daw devices が動く", len(out.splitlines()) >= 3, out)
 # ---- プロジェクトのフォルダ ----
 pdir = TMP / "projects"
 daw("new", "曲A", "--dir", str(pdir), "--bpm", "90")
-pa = pdir / "曲A" / "曲A.tkd.json"
+pa = pdir / "曲A" / "曲A.tkdaw"
 check("プロジェクトのフォルダができる（曲・録音・書き出し）", pa.exists() and (pdir / "曲A" / "録音").is_dir() and (pdir / "曲A" / "書き出し").is_dir(), list((pdir / "曲A").iterdir()) if (pdir / "曲A").exists() else None)
 ENV["TEKUTEKU_PROJECT"] = str(pa)
 daw("import-audio", "--file", src, "--at", "1:1")
 check("読み込んだ音は「録音」に入る", (pdir / "曲A" / "録音" / Path(src).name).exists())
 daw("save-as", "曲B", "--dir", str(pdir))
-pb = pdir / "曲B" / "曲B.tkd.json"
+pb = pdir / "曲B" / "曲B.tkdaw"
 check("別名で保存で丸ごと写る", pb.exists() and (pdir / "曲B" / "録音" / Path(src).name).exists())
 check("別名の曲の題が新しい名前になる", json.loads(pb.read_text(encoding="utf-8"))["title"] == "曲B")
 out = daw("projects").stdout
 check("最近のプロジェクトに出る（新しい順）", out.index("曲B") < out.index("曲A"), out)
+# 0.1.0 までの曲（曲名.tkd.json）のフォルダも開ける
+old = pdir / "古い曲"
+old.mkdir()
+shutil.copy(pa, old / "古い曲.tkd.json")
+ENV["TEKUTEKU_PROJECT"] = str(old / "古い曲.tkd.json")
+daw("add-track", "--name", "前の形", "--instrument", "piano")
+check("0.1.0 までの .tkd.json も開いて、名前を変えずに保存する", any(t["name"] == "前の形" for t in state()["tracks"]) and not list(old.glob("*.tkdaw")), list(old.iterdir()))
+ENV["TEKUTEKU_PROJECT"] = str(pb)
 r = daw("new", "曲A", "--dir", str(pdir), ok=False)
 check("同じ名前のプロジェクトはエラー", r.returncode == 1, r.stderr)
 r = daw("new", "a:b", "--dir", str(pdir), ok=False)

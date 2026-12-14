@@ -76,8 +76,23 @@ public class Session
         return s;
     }
 
+    /// <summary>曲のファイルの拡張子。Windows でダブルクリックして開けるよう、てくてく作曲だけの名前にしている（中身は JSON）。</summary>
+    public const string FileExt = ".tkdaw";
+    /// <summary>0.1.0 までの曲のファイルの拡張子。今も開けて、そのままの名前で保存する。</summary>
+    public const string OldFileExt = ".tkd.json";
+    /// <summary>開く窓のファイルの種類の指定（新しい形と前の形の両方）</summary>
+    public const string FileFilter = "*" + FileExt + ";*" + OldFileExt;
+
+    /// <summary>曲のファイルの名前か（新しい形か前の形）</summary>
+    public static bool IsProjectFile(string path) =>
+        path.EndsWith(FileExt, StringComparison.OrdinalIgnoreCase) || path.EndsWith(OldFileExt, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>フォルダの中の曲のファイル。新しい形を先に探し、無ければ前の形。</summary>
+    public static string? FindProjectIn(string dir) =>
+        Directory.GetFiles(dir, "*" + FileExt).FirstOrDefault() ?? Directory.GetFiles(dir, "*" + OldFileExt).FirstOrDefault();
+
     /// <summary>
-    /// プロジェクトをフォルダで作る：親フォルダ\曲名\曲名.tkd.json と、録音・書き出しのフォルダ。
+    /// プロジェクトをフォルダで作る：親フォルダ\曲名\曲名.tkdaw と、録音・書き出しのフォルダ。
     /// </summary>
     public static Session CreateProject(string parentDir, string name, double bpm = 120, bool withTrack = false)
     {
@@ -86,7 +101,7 @@ public class Session
         string dir = Path.Combine(parentDir, name);
         if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) throw new DawException(Loc.T("err.exists", dir));
         Directory.CreateDirectory(dir);
-        var s = Create(Path.Combine(dir, name + ".tkd.json"), name, bpm, withTrack);
+        var s = Create(Path.Combine(dir, name + FileExt), name, bpm, withTrack);
         s.Project.AudioDir = Loc.T("dir.audio");
         s.Project.ExportDir = Loc.T("dir.export");
         Directory.CreateDirectory(Path.Combine(dir, s.Project.AudioDir));
@@ -133,7 +148,7 @@ public class Session
             Directory.CreateDirectory(Path.Combine(dir, p.ExportDir));
         }
         if (p.Title == Name || p.Title.Length == 0) p.Title = newName;
-        string path = Path.Combine(dir, newName + ".tkd.json");
+        string path = Path.Combine(dir, newName + FileExt);
         ProjectIO.Save(p, path);
         if (File.Exists(HistoryPath)) File.Copy(HistoryPath, path + ".history");
         return path;

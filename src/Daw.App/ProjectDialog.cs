@@ -47,7 +47,7 @@ public static class ProjectDialog
             Title = Loc.T(mode == Mode.New ? "menu.newProject" : "menu.saveAs").TrimEnd('…', '.'), Content = panel,
             SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = owner == null,
             WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-            FontFamily = new FontFamily("Yu Gothic UI, Segoe UI"), FontSize = 13,
+            FontFamily = new FontFamily(Loc.UiFont), FontSize = 13,
             FlowDirection = Loc.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
         };
         if (owner != null) w.Owner = owner;

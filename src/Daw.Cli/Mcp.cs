@@ -32,7 +32,7 @@ static class Mcp
             ["properties"] = new JsonObject
             {
                 ["args"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "The command and its options, one item per word." },
-                ["project"] = new JsonObject { ["type"] = "string", ["description"] = "Optional path of the .tkd.json project. Defaults to the project open in the app." },
+                ["project"] = new JsonObject { ["type"] = "string", ["description"] = "Optional path of the project file (.tkdaw, or .tkd.json from version 0.1.0). Defaults to the project open in the app." },
             },
             ["required"] = new JsonArray("args"),
         },

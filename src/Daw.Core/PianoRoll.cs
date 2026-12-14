@@ -23,8 +23,18 @@ public static class Theme
         return p;
     }
 
-    public static readonly Typeface Face = new("Yu Gothic UI");
-    public static readonly Typeface Bold = new(new FontFamily("Yu Gothic UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    static string _faceFont = "";
+    static Typeface _face = null!, _bold = null!;
+    /// <summary>描く文字（言語に合わせる：Loc.UiFont）</summary>
+    public static Typeface Face { get { Fonts(); return _face; } }
+    public static Typeface Bold { get { Fonts(); return _bold; } }
+    static void Fonts()
+    {
+        if (_faceFont == Loc.UiFont) return;
+        _faceFont = Loc.UiFont;
+        _face = new Typeface(new FontFamily(_faceFont), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        _bold = new Typeface(new FontFamily(_faceFont), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    }
     public static readonly Brush White = B("#FFFFFF"), Text = B("#333A44"), TextSub = B("#6B7280"), TextLight = B("#FFFFFF");
     public static readonly Brush UserNote = B("#3B82F6"), ClaudeNote = B("#F97316"), OtherNote = B("#C3C9D2");
     public static readonly Brush UserGhost = B("#A9C8FB"), ClaudeGhost = B("#FBC195");

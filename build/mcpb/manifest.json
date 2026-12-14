@@ -4,7 +4,7 @@
   "display_name": "Tekuteku DAW",
   "version": "{{VERSION}}",
   "description": "Read and edit songs in Tekuteku DAW, a music app (DAW) for Windows, from Claude.",
-  "long_description": "Tekuteku DAW is a music app for Windows. This MCP server gives Claude one tool, `daw`, that runs the app's commands: read the song, add tracks and notes, write chords and drums, set sounds and effects, play, and export WAV, MP3 or MIDI. When the Tekuteku DAW app is running, the edits appear in the open song at once and can be undone there; without the app, the commands work on song files (.tkd.json). The server talks to the app only through 127.0.0.1:8765 and does not go online. Get the app from https://github.com/hiro5791/TekutekuDaw/releases or the Microsoft Store.",
+  "long_description": "Tekuteku DAW is a music app for Windows. This MCP server gives Claude one tool, `daw`, that runs the app's commands: read the song, add tracks and notes, write chords and drums, set sounds and effects, play, and export WAV, MP3 or MIDI. When the Tekuteku DAW app is running, the edits appear in the open song at once and can be undone there; without the app, the commands work on song files (.tkdaw, or .tkd.json from version 0.1.0). The server talks to the app only through 127.0.0.1:8765 and does not go online. Get the app from https://github.com/hiro5791/TekutekuDaw/releases or the Microsoft Store.",
   "author": {
     "name": "Hiroyura",
     "url": "https://github.com/hiro5791"

@@ -15,7 +15,8 @@ namespace Tekuteku.Daw.Cli;
 /// </summary>
 static class Program
 {
-    const string ApiBase = "http://localhost:8765";
+    static readonly string ApiBase = "http://localhost:" +
+        (int.TryParse(Environment.GetEnvironmentVariable("TEKUTEKU_PORT"), out int p) && p is > 0 and < 65536 ? p : 8765);
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     static readonly List<string> _pos = [];
@@ -103,7 +104,7 @@ static class Program
         if (cmd == "new")
         {
             string path = Arg(1, "<name>");
-            if (path.EndsWith(".tkd.json", StringComparison.OrdinalIgnoreCase))
+            if (Session.IsProjectFile(path))
             {
                 // ファイルだけの曲（前からの形）
                 Session.Create(path, Opt("title") ?? Path.GetFileName(path).Split('.')[0], OptD("bpm", 120));
@@ -125,7 +126,7 @@ static class Program
         if (cmd == "open")
         {
             string path = Path.GetFullPath(Arg(1, "<project>"));
-            if (Directory.Exists(path)) path = Directory.GetFiles(path, "*.tkd.json").FirstOrDefault() ?? throw new DawException(Loc.T("err.fileMissing", path));
+            if (Directory.Exists(path)) path = Session.FindProjectIn(path) ?? throw new DawException(Loc.T("err.fileMissing", path));
             if (PingApp() == null) throw new DawException(Loc.T("cli.appOnly"));
             Console.WriteLine(Post("/open", new JsonObject { ["path"] = path })["message"]);
             return;

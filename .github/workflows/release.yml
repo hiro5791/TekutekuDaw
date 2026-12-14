@@ -112,7 +112,7 @@ jobs:
           $dir = Resolve-Path portable/TekutekuDaw
           & "$dir/daw.exe" new check --dir "$env:RUNNER_TEMP/songs"
           if ($LASTEXITCODE -ne 0) { throw 'daw.exe failed' }
-          $p = Start-Process "$dir/TekutekuDaw.exe" -ArgumentList "`"$env:RUNNER_TEMP/songs/check/check.tkd.json`"" -PassThru
+          $p = Start-Process "$dir/TekutekuDaw.exe" -ArgumentList "`"$env:RUNNER_TEMP/songs/check/check.tkdaw`"" -PassThru
           Start-Sleep -Seconds 10
           if ($p.HasExited) { throw 'the portable version did not start' }
           & "$dir/daw.exe" status
@@ -128,10 +128,13 @@ jobs:
           $exe = Join-Path $env:LOCALAPPDATA 'TekutekuDaw/current/TekutekuDaw.exe'
           if (-not (Test-Path $exe)) { throw 'the installer did not install TekutekuDaw.exe' }
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'TekutekuDaw/current/daw.exe'))) { throw 'daw.exe is missing' }
+          $assoc = (Get-ItemProperty 'HKCU:/Software/Classes/TekutekuDaw.Song/shell/open/command' -ErrorAction SilentlyContinue).'(default)'
+          if ($assoc -notlike '*TekutekuDaw.exe*') { throw "the installer did not associate .tkdaw files: $assoc" }
           Get-Process TekutekuDaw -ErrorAction SilentlyContinue | Stop-Process -Force
           $update = Join-Path $env:LOCALAPPDATA 'TekutekuDaw/Update.exe'
           Start-Process $update -ArgumentList '--uninstall', '--silent' -Wait
           if (Test-Path $exe) { throw 'the uninstaller did not remove the app' }
+          if (Test-Path 'HKCU:/Software/Classes/TekutekuDaw.Song') { throw 'the uninstaller did not remove the .tkdaw association' }
 
   publish:
     needs: [prepare, build, verify]

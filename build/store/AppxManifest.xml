@@ -2,6 +2,7 @@
 <!--
   Microsoft Store 版（MSIX）のマニフェスト。{{...}} は build/store/pack-msix.ps1 が build/store/identity.json と版から埋める。
   - daw.exe は App Execution Alias で、どのフォルダからでも `daw` で呼べる（HexEditor の hexed.exe と同じ形）。
+  - 曲のファイル（.tkdaw）をダブルクリックすると、このアプリで開く。0.1.0 までの .tkd.json は .json なので関連付けない（アプリの「開く…」で開ける）。
   - 設定は %APPDATA% のパッケージ用の場所に入り、アンインストールで消える。曲（ドキュメント\Tekuteku DAW）は消えない。
 -->
 <Package
@@ -43,6 +44,14 @@
             <uap5:ExecutionAlias Alias="daw.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="tkdaw">
+            <uap:DisplayName>Tekuteku DAW song</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.tkdaw</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
       </Extensions>
     </Application>
   </Applications>

@@ -42,7 +42,7 @@ dotnet build
 src\Daw.App\bin\Debug\net10.0-windows\TekutekuDaw.exe
 ```
 
-最初の画面で、新しいプロジェクトを作るか、曲を開きます。曲のファイル（`*.tkd.json`）を引数に渡すと、その曲をすぐ開きます。
+最初の画面で、新しいプロジェクトを作るか、曲を開きます。曲のファイル（`*.tkdaw`、0.1.0 までの `*.tkd.json` も）を引数に渡すと、その曲をすぐ開きます。アプリがもう開いていれば、その窓で開きます。
 
 ## 使い方
 
@@ -81,7 +81,7 @@ daw import-midi 曲.mid
 
 [![Tekuteku DAW MCP server](https://glama.ai/mcp/servers/hiro5791/TekutekuDaw/badges/score.svg)](https://glama.ai/mcp/servers/hiro5791/TekutekuDaw)
 
-1曲は1つのフォルダ（プロジェクト）にまとまります。ふだんは「ドキュメント\Tekuteku DAW\曲名」で、中に曲のデータ `曲名.tkd.json`（人が読める JSON）、取り消し用の履歴 `曲名.tkd.json.history`、録音した音の「録音」、書き出したファイルの「書き出し」が入ります。
+1曲は1つのフォルダ（プロジェクト）にまとまります。ふだんは「ドキュメント\Tekuteku DAW\曲名」で、中に曲のデータ `曲名.tkdaw`（人が読める JSON。0.1.0 までは `曲名.tkd.json`）、取り消し用の履歴 `曲名.tkdaw.history`、録音した音の「録音」、書き出したファイルの「書き出し」が入ります。
 
 ## 配布物を作る / Make the release files
 

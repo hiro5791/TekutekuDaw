@@ -26,8 +26,8 @@ Each song lives in its own folder (a project). New projects go in "Documents\Tek
 
 ```
 Documents\Tekuteku DAW\song name\
-  song name.tkd.json          the song
-  song name.tkd.json.history  change history
+  song name.tkdaw             the song
+  song name.tkdaw.history     change history
   Audio\                      recordings and imported audio files
   Exports\                    WAV and MIDI exports (the default export location)
 ```
@@ -38,11 +38,13 @@ Copy the folder to take the whole song, recordings included, somewhere else. Onc
 - **Save as** (Ctrl+Shift+S): copy the whole project folder under a new name and open the copy. Handy for trying a different arrangement.
 - **Open the project folder**: show the folder in File Explorer.
 
-Songs made with earlier versions (a `.tkd.json` file outside a project folder, with a "song name.files" folder next to it) still open as they are.
+You can also double-click a song file (`.tkdaw`) in File Explorer to open it (installer and Microsoft Store versions; the portable version writes nothing to your PC, so open songs from the app's Open command). If the app is already running, the song opens in that window.
 
-There is no Save button. The song is saved automatically every time you change something. The change history is kept next to it in a `.tkd.json.history` file, so Undo still works after you close and reopen the app (up to 200 steps).
+Songs made with version 0.1.0 or earlier (`song name.tkd.json`) still open from Open and Recent projects, and keep their name when saved. Double-clicking works only for `.tkdaw` files, because Windows treats `.tkd.json` as a .json file. Songs from even earlier versions (a `.tkd.json` file outside a project folder, with a "song name.files" folder next to it) open too.
 
-Song files (`.tkd.json`) are plain text, so you can open one in Notepad to see what is inside.
+There is no Save button. The song is saved automatically every time you change something. The change history is kept next to it in a `.tkdaw.history` file, so Undo still works after you close and reopen the app (up to 200 steps).
+
+Song files (`.tkdaw`) are plain text (JSON), so you can open one in Notepad to see what is inside.
 
 ## The window
 

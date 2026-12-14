@@ -13,7 +13,8 @@ namespace Tekuteku.Daw.App;
 /// </summary>
 public class ApiServer(MainWindow window)
 {
-    public const int Port = 8765;
+    /// <summary>受け口の番号。テストでは TEKUTEKU_PORT で変えられる（ふだん使っているアプリとぶつからないように）</summary>
+    public static readonly int Port = int.TryParse(Environment.GetEnvironmentVariable("TEKUTEKU_PORT"), out int p) && p is > 0 and < 65536 ? p : 8765;
     readonly HttpListener _listener = new();
 
     public bool Start()
@@ -67,7 +68,11 @@ public class ApiServer(MainWindow window)
         byte[] bytes = Encoding.UTF8.GetBytes(result.ToJsonString());
         ctx.Response.StatusCode = status;
         ctx.Response.ContentType = "application/json; charset=utf-8";
+        ctx.Response.ContentLength64 = bytes.Length;
         ctx.Response.OutputStream.Write(bytes);
         ctx.Response.Close();
+        // 返事が届いてから、別の曲を開くなどをする（曲を開き直すと受け口を閉じるので、送り終わるまで少し待つ）
+        if (window.Dispatcher.Invoke(window.TakeAfterApi) is { } after)
+            _ = Task.Delay(300).ContinueWith(_ => window.Dispatcher.BeginInvoke(after));
     }
 }
