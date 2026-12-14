@@ -241,7 +241,8 @@ public class PianoRollControl : TimelineControl
                 });
                 if (_moved) PickLength(_newLen);
                 // 鳴らすのは離したとき（長さを決めてから聞こえるように。2026-12-14 ゆか「ドラッグしたとき、音が先になってしまう」）
-                Player.Preview(t, P?.BaseDir, _newPitch);
+                // 置いた長さのぶん鳴らす（長すぎるときは3秒まで）
+                Player.Preview(t, P?.BaseDir, _newPitch, Math.Clamp(_newLen * 60 / (P?.Bpm is > 0 and var bpm ? bpm : 120), 0.15, 3));
             }
             InvalidateVisual();
             return;

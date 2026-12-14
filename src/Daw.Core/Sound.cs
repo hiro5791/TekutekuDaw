@@ -104,7 +104,7 @@ public static class Presets
     public static readonly Dictionary<string, SoundParams> Map = new()
     {
         ["lead"] = P("saw", 0.01, 0.08, 0.75, 0.12, cutoff: 1570, wave2: "square", mix2: 0.67, vib: 8, vibRate: 5.5),
-        ["piano"] = P("saw", 0.003, 1.4, 0, 0.18, cutoff: 520, wave2: "sine", mix2: 0.85, fenv: 2.2, fdecay: 0.25),
+        ["piano"] = P("saw", 0.003, 3.2, 0.12, 0.25, cutoff: 520, wave2: "sine", mix2: 0.85, fenv: 2.2, fdecay: 0.25),
         ["epiano"] = P("fm", 0.002, 1.6, 0, 0.3, wave2: "sine", mix2: 0.5, fm: 1.6, fmRatio: 1, fmDecay: 0.5),
         ["organ"] = P("sine", 0.005, 0.05, 1, 0.06, wave2: "sine", mix2: 0.6, semi2: 12, noise: 0, vib: 10, vibRate: 6.5, gain: 0.8),
         ["strings"] = P("saw", 0.15, 0.3, 0.9, 0.45, cutoff: 650, wave2: "saw", mix2: 1, detune: 14, vib: 12, vibRate: 5.5, gain: 0.8),
