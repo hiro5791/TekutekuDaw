@@ -147,8 +147,16 @@ public class Session
         foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)), skip);
     }
 
-    /// <summary>プロジェクトを置く最初の場所：ドキュメント\Tekuteku DAW</summary>
-    public static string DefaultDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Tekuteku DAW");
+    /// <summary>
+    /// プロジェクトを置く最初の場所：ドキュメント\Tekuteku DAW。
+    /// TEKUTEKU_DOCUMENTS があればドキュメントの代わりにそれを使う（マニュアルや記事の画面を、
+    /// 撮る人のユーザー名が写らない場所で撮るため。テストで本物のドキュメントを汚さないためにも使える）。
+    /// </summary>
+    public static string DefaultDir => Path.Combine(DocumentsDir, "Tekuteku DAW");
+
+    static string DocumentsDir =>
+        Environment.GetEnvironmentVariable("TEKUTEKU_DOCUMENTS") is { Length: > 0 } d ? d
+        : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
     void Save()
     {
@@ -1130,7 +1138,7 @@ public class Session
         throw new DawException(Loc.T("err.fileMissing", file));
     }
 
-    public static string SoundFontDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Tekuteku DAW", "SoundFonts");
+    public static string SoundFontDir => Path.Combine(DocumentsDir, "Tekuteku DAW", "SoundFonts");
 
     static int NotePitch(JsonNode n) => n is JsonValue v && v.TryGetValue(out double d) ? (int)d : Pitch.Parse(n.ToString());
 
