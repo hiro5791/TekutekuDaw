@@ -102,6 +102,25 @@ public class Settings
         s.Save(true);
     }
 
+    /// <summary>曲ごとの、閉じたときの画面（arrange・roll・mixer）と選んでいたトラック。次に開いたときにそこから始める</summary>
+    public Dictionary<string, LastView> Views { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public record LastView(string View, string? Track);
+
+    public static LastView? GetLastView(string path) =>
+        Load().Views.TryGetValue(Path.GetFullPath(path), out var v) ? v : null;
+
+    public static void SetLastView(string path, string view, string? track)
+    {
+        var s = Load();
+        path = Path.GetFullPath(path);
+        if (s.Views.TryGetValue(path, out var old) && old == new LastView(view, track)) return;
+        s.Views = new(s.Views, StringComparer.OrdinalIgnoreCase) { [path] = new LastView(view, track) };
+        // 消えた曲のぶんは捨てる（増え続けないように）
+        foreach (var k in s.Views.Keys.Where(k => !File.Exists(k)).ToList()) s.Views.Remove(k);
+        s.Save(true);
+    }
+
     /// <summary>最近開いたもののうち、まだあるもの。</summary>
     public List<string> RecentExisting() => Recent.Where(File.Exists).ToList();
 
@@ -127,7 +146,7 @@ public class Settings
 
     void Save(bool withRecent)
     {
-        if (!withRecent) Recent = Load().Recent;
+        if (!withRecent) { var f = Load(); Recent = f.Recent; Views = f.Views; }
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);

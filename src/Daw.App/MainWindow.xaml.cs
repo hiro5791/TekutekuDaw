@@ -96,8 +96,12 @@ public partial class MainWindow : Window
         _apiOn = _api.Start();
 
         ApplyLanguage();
-        // 曲を開いたら、いつもピアノロールから（次にするのは音を置くことなので。2026-12-14 ゆか「音が入ってても、次にやる作業は音を置くところからですよね」）
-        SetView("roll");
+        // 前に閉じたときの画面とトラックから始める。初めて開く曲はピアノロールから（次にするのは音を置くことなので）
+        // （2026-12-14 ゆか「音が入ってても、次にやる作業は音を置くところからですよね」「前回、開いていた画面から始まるべきじゃないですか？」）
+        var last = Settings.GetLastView(Session.FilePath);
+        if (last?.Track is { } lt && Session.Project.Tracks.Any(t => t.Id == lt)) _trackId = lt;
+        SetView(last?.View is "arrange" or "roll" or "mixer" ? last.View : "roll");
+        Closed += (_, _) => Settings.SetLastView(Session.FilePath, _view, _trackId);
         Loaded += (_, _) => RollScroll.ScrollToVerticalOffset(Roll.Layout.Y(79) - Roll.Layout.TopH);
         Closed += (_, _) => { _api.Stop(); _player.Dispose(); };
     }
@@ -210,6 +214,7 @@ public partial class MainWindow : Window
     void SetView(string view)
     {
         _view = view;
+        Settings.SetLastView(Session.FilePath, view, _trackId);
         ArrangeView.Visibility = view == "arrange" ? Visibility.Visible : Visibility.Collapsed;
         RollView.Visibility = view == "roll" ? Visibility.Visible : Visibility.Collapsed;
         MixerView.Visibility = view == "mixer" ? Visibility.Visible : Visibility.Collapsed;

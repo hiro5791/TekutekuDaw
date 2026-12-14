@@ -48,7 +48,7 @@ Song files (`.tkdaw`) are plain text (JSON), so you can open one in Notepad to s
 
 ## The window
 
-A song always opens in the piano roll. Switch to Arrange at the top right to see the whole song.
+A song opens in the view (Arrange, Piano roll or Mixer) and with the track you had when you last closed it. A song you open for the first time starts in the piano roll.
 
 ![Arrange view](images/arrange.png)
 
