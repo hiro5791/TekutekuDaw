@@ -107,7 +107,7 @@ The piano roll edits the notes of the selected track on a grid: time runs left t
 | Change velocity | Drag the bars in the Velocity strip at the bottom |
 | Line notes up | Click Quantize (snaps to the grid) |
 
-- **Note length**: the length of new notes, from whole notes to sixteenth notes.
+- **Note length**: the length of new notes, from whole notes to thirty-second notes, including dotted notes (dotted half, quarter and eighth) and triplets (half, quarter, eighth and sixteenth). If the grid does not fit the length you choose, the grid changes to one that does (a triplet grid for triplets).
 - **Grid**: the step used when placing and moving notes: 1/4 to 1/32, plus triplets (1/8 and 1/16 triplets).
 - **Show key notes**: highlights the rows for notes in the key (for C: C D E F G A B).
 - **+ / −**: zoom in and out horizontally.

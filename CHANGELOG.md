@@ -13,6 +13,7 @@ The release workflow uses the section for the tagged version as the release note
 
 ### Changed
 
+- Note length now offers dotted notes (dotted half, quarter and eighth), thirty-second notes and triplets (half, quarter, eighth and sixteenth), so one click places them. Choosing a length the grid does not fit also switches the grid, for example to an eighth-note triplet grid for triplets.
 - The keyboard on the left of the piano roll now looks like a piano: black keys are shorter than white keys, and each white key reaches behind its neighboring black keys. Note rows stay where they were.
 - New songs are saved as `song name.tkdaw` instead of `song name.tkd.json`, so Windows can tell them apart from other JSON files. The contents are the same JSON as before. Songs saved as `.tkd.json` by version 0.1.0 still open and keep their name.
 

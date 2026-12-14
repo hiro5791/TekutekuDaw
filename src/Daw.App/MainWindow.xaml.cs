@@ -16,8 +16,12 @@ public record HistoryRow(string Text, Brush Brush);
 
 public partial class MainWindow : Window
 {
-    static readonly double[] Lengths = [4, 2, 1, 0.5, 0.25];
-    static readonly string[] LengthKeys = ["len.whole", "len.half", "len.quarter", "len.eighth", "len.sixteenth"];
+    // 付点（1.5倍）と3連符（2/3）も、クリック1回で置けるように（2026-12-14 ゆか「３や６は使いませんか？」）
+    // 付点（1.5倍）と3連符（2/3）も、クリック1回で置けるように（2026-12-14 ゆか「３や６は使いませんか？」「できないことがあるのは良くないです」）
+    static readonly double[] Lengths = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25, 0.125, 4.0 / 3, 2.0 / 3, 1.0 / 3, 1.0 / 6];
+    static readonly string[] LengthKeys = ["len.whole", "len.dottedHalf", "len.half", "len.dottedQuarter", "len.quarter", "len.dottedEighth", "len.eighth", "len.sixteenth", "len.thirtySecond",
+        "len.halfTriplet", "len.quarterTriplet", "len.eighthTriplet", "len.sixteenthTriplet"];
+    const int QuarterIndex = 4;
     static readonly double[] Grids = [1, 0.5, 0.25, 0.125, 1.0 / 3, 1.0 / 6];
     static readonly string[] GridKeys = ["grid.4", "grid.8", "grid.16", "grid.32", "grid.8t", "grid.16t"];
     static readonly Brush UserBrush = new SolidColorBrush(Color.FromRgb(0x1D, 0x4E, 0xD8));
@@ -136,7 +140,7 @@ public partial class MainWindow : Window
         ApiText.Text = Loc.T(_apiOn ? "ui.apiOn" : "ui.apiOff", ApiServer.Port);
         ApplyRecordLanguage();
 
-        int li = LengthCombo.SelectedIndex < 0 ? 2 : LengthCombo.SelectedIndex;
+        int li = LengthCombo.SelectedIndex < 0 ? QuarterIndex : LengthCombo.SelectedIndex;
         LengthCombo.ItemsSource = LengthKeys.Select(k => Loc.T(k)).ToList();
         LengthCombo.SelectedIndex = li;
         int gi = GridCombo.SelectedIndex < 0 ? 2 : GridCombo.SelectedIndex;
@@ -547,8 +551,17 @@ public partial class MainWindow : Window
 
     void LengthCombo_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (LengthCombo.SelectedIndex >= 0) Roll.NewNoteLength = Lengths[LengthCombo.SelectedIndex];
+        if (LengthCombo.SelectedIndex < 0) return;
+        Roll.NewNoteLength = Lengths[LengthCombo.SelectedIndex];
+        // 置く位置が音の長さの区切りに合うように、マス目が粗すぎるときや3連とふつうが食い違うときはマス目を合わせる
+        double len = Lengths[LengthCombo.SelectedIndex];
+        bool triplet = LengthKeys[LengthCombo.SelectedIndex].EndsWith("Triplet");
+        int gi = Math.Max(0, GridCombo.SelectedIndex);
+        bool fits = GridKeys[gi].EndsWith("t") == triplet && IsMultiple(len, Grids[gi]);
+        if (!fits) GridCombo.SelectedIndex = Array.IndexOf(GridKeys, triplet ? (IsMultiple(len, 1.0 / 3) ? "grid.8t" : "grid.16t") : (IsMultiple(len, 0.25) ? "grid.16" : "grid.32"));
     }
+
+    static bool IsMultiple(double len, double grid) => Math.Abs(len / grid - Math.Round(len / grid)) < 1e-6;
 
     void GridCombo_Changed(object sender, SelectionChangedEventArgs e)
     {
