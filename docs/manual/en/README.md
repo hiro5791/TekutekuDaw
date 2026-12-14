@@ -48,6 +48,8 @@ Song files (`.tkdaw`) are plain text (JSON), so you can open one in Notepad to s
 
 ## The window
 
+A song with no notes yet, such as a project you have just created, opens in the piano roll. A song that has notes opens in the Arrange view.
+
 ![Arrange view](images/arrange.png)
 
 - **Menu bar**: File (projects and export), Edit, Track, Record, View, Settings (display language), Help.
