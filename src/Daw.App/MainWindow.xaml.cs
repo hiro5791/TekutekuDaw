@@ -96,7 +96,8 @@ public partial class MainWindow : Window
         _apiOn = _api.Start();
 
         ApplyLanguage();
-        SetView(Session.Project.Tracks.Any(t => t.Clips.Count > 0) ? "arrange" : "roll");
+        // 曲を開いたら、いつもピアノロールから（次にするのは音を置くことなので。2026-12-14 ゆか「音が入ってても、次にやる作業は音を置くところからですよね」）
+        SetView("roll");
         Loaded += (_, _) => RollScroll.ScrollToVerticalOffset(Roll.Layout.Y(79) - Roll.Layout.TopH);
         Closed += (_, _) => { _api.Stop(); _player.Dispose(); };
     }
