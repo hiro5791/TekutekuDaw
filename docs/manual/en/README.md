@@ -254,7 +254,8 @@ claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\da
 
 | Key | Action |
 |---|---|
-| Space | Play or stop (from the cursor) |
+| Space | Play or stop (from the cursor; stopping goes back to the cursor) |
+| Shift + Space | Stop where you are (the cursor stays there, so the next play carries on from that point) |
 | Home | Go back to the start (while playing, play again from the start) |
 | Ctrl+Z | Undo |
 | Ctrl+Y | Redo |

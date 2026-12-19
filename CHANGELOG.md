@@ -8,6 +8,7 @@ The release workflow uses the section for the tagged version as the release note
 
 ### Added
 
+- Shift + Space stops playback where it is and leaves the cursor there, so the next play carries on from that point. Space still goes back to where playback started.
 - Help > Support development: opens the GitHub Sponsors or Ko-fi page in the browser. The app shows it only in this menu and handles no payment details; every feature stays free.
 - Double-click a song file in File Explorer to open it (installer and Microsoft Store versions). If the app is already running, the song opens in that window instead of a second copy of the app.
 

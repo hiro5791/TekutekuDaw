@@ -254,7 +254,8 @@ claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\da
 
 | キー | 動作 |
 |---|---|
-| Space | 再生・停止（カーソルの位置から） |
+| Space | 再生・停止（カーソルの位置から。止めるとカーソルの位置に戻る） |
+| Shift + Space | 止めた所で止める（カーソルがそこに残り、次の再生はそこから続く） |
 | Home | 曲の頭へ戻る（再生中なら頭から再生し直す） |
 | Ctrl+Z | 元に戻す |
 | Ctrl+Y | やり直す |

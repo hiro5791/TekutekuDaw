@@ -851,7 +851,15 @@ public partial class MainWindow : Window
         bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         if (MenuShortcut(e)) { e.Handled = true; return; }
         if (KeyboardNote(e, true)) { e.Handled = true; return; }
-        if (e.Key == Key.Space) { if (_player.IsPlaying || IsRecording) StopPlayback(); else Play(); e.Handled = true; }
+        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.Shift)
+        {
+            // Shift + Space：止めた所にカーソルを残して止める。次の再生はそこから続く（2026-12-19 ゆか「ショートカットを増やしたらどうですか？」）
+            if (_player.IsPlaying && !IsRecording) { double at = _player.PositionBeat; StopPlayback(); SetCursor(at); }
+            else if (IsRecording) StopPlayback();
+            else Play();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Space) { if (_player.IsPlaying || IsRecording) StopPlayback(); else Play(); e.Handled = true; }
         else if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.None) { Rec_Click(this, e); e.Handled = true; }
         else if (ctrl && e.Key == Key.Z) { Try(() => Session.Undo()); e.Handled = true; }
         else if (ctrl && e.Key == Key.Y) { Try(() => Session.Redo()); e.Handled = true; }
