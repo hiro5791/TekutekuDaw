@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         Arrange.ClipSelected += (t, _) => { if (t != null) { _trackId = t.Id; RefreshAll(); } };
         Arrange.ClipOpenRequested += (t, c) => { if (c.IsAudio) return; _trackId = t.Id; SetView("roll"); Reveal(c.Start); };
         Arrange.ClipMenuRequested += ShowClipMenu;
+        ScoreSheet.BeatClicked += b => { if (!_player.IsPlaying) SetCursor(b); };
 
         _mixer = new MixerView(MixerPanel, this)
         {
@@ -100,7 +101,7 @@ public partial class MainWindow : Window
         // （2026-12-14 ゆか「音が入ってても、次にやる作業は音を置くところからですよね」「前回、開いていた画面から始まるべきじゃないですか？」）
         var last = Settings.GetLastView(Session.FilePath);
         if (last?.Track is { } lt && Session.Project.Tracks.Any(t => t.Id == lt)) _trackId = lt;
-        SetView(last?.View is "arrange" or "roll" or "mixer" ? last.View : "roll");
+        SetView(last?.View is "arrange" or "roll" or "mixer" or "score" ? last.View : "roll");
         Closed += (_, _) => Settings.SetLastView(Session.FilePath, _view, _trackId);
         Loaded += (_, _) => RollScroll.ScrollToVerticalOffset(Roll.Layout.Y(79) - Roll.Layout.TopH);
         Closed += (_, _) => { _api.Stop(); _player.Dispose(); };
@@ -127,6 +128,7 @@ public partial class MainWindow : Window
         ArrangeTab.Content = Loc.T("ui.viewArrange");
         RollTab.Content = Loc.T("ui.viewRoll");
         MixerTab.Content = Loc.T("ui.viewMixer");
+        ScoreTab.Content = Loc.T("ui.viewScore");
         TrackLabel.Text = Loc.T("ui.track");
         AddTrackBtn.Content = Loc.T("ui.addTrack");
         InstrumentLabel.Text = Loc.T("ui.instrument");
@@ -174,8 +176,9 @@ public partial class MainWindow : Window
         InstrumentCombo.SelectedIndex = sel == null ? -1 : Array.IndexOf(Synth.AllKinds, sel.Instrument);
         InstrumentCombo.IsEnabled = sel != null && !sel.IsAudio;
         SoundBtn.IsEnabled = sel != null && sel.Instrument != "drums" && !sel.IsAudio;
-        LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T(_view == "mixer" ? "ui.hintMixer" : _view == "arrange" ? "ui.hintArrange" : sel?.IsDrums == true ? "ui.hintDrums" : "ui.hint");
+        LegendText.Text = Loc.T("ui.legend") + "\n" + Loc.T(_view == "mixer" ? "ui.hintMixer" : _view == "score" ? "ui.hintScore" : _view == "arrange" ? "ui.hintArrange" : sel?.IsDrums == true ? "ui.hintDrums" : "ui.hint");
         if (_view == "mixer") { _mixer.Build(p, _trackId); _mixer.Fit(MixerView.ActualHeight); }
+        if (_view == "score") { ScoreSheet.Refresh(p, ScoreWidth); UpdateCursor(); }
         RefreshMenu();
 
         HistoryList.ItemsSource = Session.History.Reverse()
@@ -218,11 +221,13 @@ public partial class MainWindow : Window
         ArrangeView.Visibility = view == "arrange" ? Visibility.Visible : Visibility.Collapsed;
         RollView.Visibility = view == "roll" ? Visibility.Visible : Visibility.Collapsed;
         MixerView.Visibility = view == "mixer" ? Visibility.Visible : Visibility.Collapsed;
+        ScoreView.Visibility = view == "score" ? Visibility.Visible : Visibility.Collapsed;
+        ScoreTab.IsChecked = view == "score";
         ArrangeTab.IsChecked = view == "arrange";
         RollTab.IsChecked = view == "roll";
         MixerTab.IsChecked = view == "mixer";
         // 2段目は、いまの画面で使う道具だけを出す
-        ContextBar.Visibility = view == "mixer" ? Visibility.Collapsed : Visibility.Visible;
+        ContextBar.Visibility = view is "mixer" or "score" ? Visibility.Collapsed : Visibility.Visible;
         RollTools.Visibility = view == "roll" ? Visibility.Visible : Visibility.Collapsed;
         RefreshAll();
     }
@@ -240,6 +245,26 @@ public partial class MainWindow : Window
         RollCursor.Margin = new Thickness(Roll.Layout.X(_cursor), 0, 0, 0);
         ArrCursor.Margin = new Thickness(Arrange.Layout.X(_cursor), 0, 0, 0);
         PosText.Text = Session.Project.FormatPos(_cursor);
+        PlaceScoreLine(ScoreCursor, _cursor);
+    }
+
+    double ScoreWidth => Math.Max(320, ScoreView.ActualWidth - 20);
+
+    void ScoreView_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_view != "score") return;
+        ScoreSheet.Resize(ScoreWidth);
+        UpdateCursor();
+    }
+
+    /// <summary>楽譜の上に、カーソルや再生位置の線を置く。</summary>
+    bool PlaceScoreLine(System.Windows.Shapes.Rectangle line, double beat)
+    {
+        if (_view != "score" || ScoreSheet.Layout?.Locate(beat) is not { } at) { if (line == ScoreCursor) line.Visibility = Visibility.Collapsed; return false; }
+        line.Margin = new Thickness(at.X, at.Top, 0, 0);
+        line.Height = at.Bottom - at.Top;
+        line.Visibility = Visibility.Visible;
+        return true;
     }
 
     /// <summary>その位置が見えるように横へスクロールする。</summary>
@@ -257,6 +282,7 @@ public partial class MainWindow : Window
         _mixer.UpdateMeters(null, -1);
         RollPlayhead.Visibility = Visibility.Collapsed;
         ArrPlayhead.Visibility = Visibility.Collapsed;
+        ScorePlayhead.Visibility = Visibility.Collapsed;
     }
 
     void UpdatePlayhead()
@@ -272,6 +298,12 @@ public partial class MainWindow : Window
         var (sv, x) = _view == "roll" ? (RollScroll, xr) : (ArrangeScroll, xa);
         if (x > sv.HorizontalOffset + sv.ViewportWidth - 30 || x < sv.HorizontalOffset) sv.ScrollToHorizontalOffset(Math.Max(0, x - 60));
         PosText.Text = Session.Project.FormatPos(beat);
+        if (_view == "score" && PlaceScoreLine(ScorePlayhead, beat))
+        {
+            double y = ScorePlayhead.Margin.Top;
+            if (y < ScoreView.VerticalOffset || y + ScorePlayhead.Height > ScoreView.VerticalOffset + ScoreView.ViewportHeight)
+                ScoreView.ScrollToVerticalOffset(Math.Max(0, y - 40));
+        }
     }
 
     // ---- 画面と Claude の両方から呼ぶ操作 ----
@@ -385,11 +417,11 @@ public partial class MainWindow : Window
             case "/view":
             {
                 string v = body["view"]?.ToString() ?? _view;
-                if (v is not ("arrange" or "roll" or "mixer")) throw new DawException(Loc.T("cli.viewKind"));
+                if (v is not ("arrange" or "roll" or "mixer" or "score")) throw new DawException(Loc.T("cli.viewKind"));
                 if (body["track"] is JsonNode tr) _trackId = Session.Project.FindTrack(tr.ToString()).Id;
                 SetView(v);
                 if (body["at"] is JsonNode at) Reveal(Pos(at));
-                return Ok(Loc.T(v == "arrange" ? "ui.viewArrange" : v == "mixer" ? "ui.viewMixer" : "ui.viewRoll"));
+                return Ok(Loc.T(v == "arrange" ? "ui.viewArrange" : v == "mixer" ? "ui.viewMixer" : v == "score" ? "ui.viewScore" : "ui.viewRoll"));
             }
             case "/cursor":
                 SetCursor(body["at"] is JsonNode a ? Pos(a) : throw new DawException(Loc.T("err.missing", "at")));
@@ -436,6 +468,7 @@ public partial class MainWindow : Window
     void ArrangeTab_Click(object sender, RoutedEventArgs e) => SetView("arrange");
     void RollTab_Click(object sender, RoutedEventArgs e) => SetView("roll");
     void MixerTab_Click(object sender, RoutedEventArgs e) => SetView("mixer");
+    void ScoreTab_Click(object sender, RoutedEventArgs e) => SetView("score");
 
     Project CloneSong()
     {
@@ -795,6 +828,20 @@ public partial class MainWindow : Window
 
     void ExportMidi_Click(object sender, RoutedEventArgs e) =>
         Export(Loc.T("ui.fileMidi") + "|*.mid", ".mid", path => MidiWriter.Write(path, Session.Project));
+
+    void ExportScore_Click(object sender, RoutedEventArgs e) =>
+        Export(Loc.T("ui.fileMusicXml") + "|*.musicxml", ".musicxml", path => MusicXmlWriter.Write(path, Session.Project));
+
+    /// <summary>楽譜を印刷する。「Microsoft Print to PDF」を選べば PDF になる。</summary>
+    void PrintScore()
+    {
+        var dlg = new System.Windows.Controls.PrintDialog();
+        if (dlg.ShowDialog() != true) return;
+        var size = new Size(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight);
+        var pages = ScoreLayout.Pages(Score.Build(Session.Project), size, 48);
+        dlg.PrintDocument(new ScorePaginator(pages, size), Session.Project.Title);
+        StatusText.Text = Loc.T("msg.scorePrinted", pages.Count);
+    }
 
     void Export(string filter, string ext, Action<string> write)
     {

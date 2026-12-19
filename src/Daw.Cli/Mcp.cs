@@ -47,7 +47,7 @@ static class Mcp
             ["type"] = "object",
             ["properties"] = new JsonObject
             {
-                ["view"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("arrange", "roll", "mixer"), ["description"] = "View to show before taking the image." },
+                ["view"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("arrange", "roll", "mixer", "score"), ["description"] = "View to show before taking the image." },
                 ["track"] = new JsonObject { ["type"] = "string", ["description"] = "Track to show in the piano roll." },
             },
         },

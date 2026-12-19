@@ -50,6 +50,7 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                     <ToggleButton x:Name="ArrangeTab" Click="ArrangeTab_Click" Style="{StaticResource Seg}" />
                     <ToggleButton x:Name="RollTab" Click="RollTab_Click" Style="{StaticResource Seg}" />
+                    <ToggleButton x:Name="ScoreTab" Click="ScoreTab_Click" Style="{StaticResource Seg}" />
                     <ToggleButton x:Name="MixerTab" Click="MixerTab_Click" Style="{StaticResource Seg}" />
                 </StackPanel>
                 <WrapPanel>
@@ -142,6 +143,15 @@
                     </Grid>
                 </ScrollViewer>
             </Grid>
+            <!-- 楽譜 -->
+            <ScrollViewer x:Name="ScoreView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False" SizeChanged="ScoreView_SizeChanged" Background="White">
+                <Grid HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <local:ScoreControl x:Name="ScoreSheet" />
+                    <Rectangle x:Name="ScoreCursor" Width="2" Fill="#16A34A" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
+                    <Rectangle x:Name="ScorePlayhead" Width="2" Fill="#DC2626" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed" />
+                </Grid>
+            </ScrollViewer>
             <!-- ミキサー -->
             <ScrollViewer x:Name="MixerView" Visibility="Collapsed" SizeChanged="MixerView_SizeChanged" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False">
                 <StackPanel x:Name="MixerPanel" Orientation="Horizontal" />

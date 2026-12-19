@@ -57,6 +57,8 @@ public partial class MainWindow
         Add(file, "menu.exportMp3", ExportMp3);
         Add(file, "menu.exportStems", ExportStems);
         Add(file, "menu.exportMidi", () => ExportMidi_Click(this, new RoutedEventArgs()));
+        Add(file, "menu.exportScore", () => ExportScore_Click(this, new RoutedEventArgs()));
+        Add(file, "menu.printScore", PrintScore, "Ctrl+P");
         Sep(file);
         Add(file, "menu.exit", Close, "Alt+F4");
 
@@ -88,6 +90,7 @@ public partial class MainWindow
         Add(view, "ui.viewArrange", () => SetView("arrange"), "Ctrl+1", check: _view == "arrange");
         Add(view, "ui.viewRoll", () => SetView("roll"), "Ctrl+2", check: _view == "roll");
         Add(view, "ui.viewMixer", () => SetView("mixer"), "Ctrl+3", check: _view == "mixer");
+        Add(view, "ui.viewScore", () => SetView("score"), "Ctrl+4", check: _view == "score");
         Sep(view);
         Add(view, "ui.zoomIn", () => Zoom(1.25), "Ctrl++");
         Add(view, "ui.zoomOut", () => Zoom(1 / 1.25), "Ctrl+-");
@@ -227,6 +230,8 @@ public partial class MainWindow
                 case Key.D1: SetView("arrange"); return true;
                 case Key.D2: SetView("roll"); return true;
                 case Key.D3: SetView("mixer"); return true;
+                case Key.D4: SetView("score"); return true;
+                case Key.P: Run(PrintScore); return true;
                 case Key.OemPlus or Key.Add: Zoom(1.25); return true;
                 case Key.OemMinus or Key.Subtract: Zoom(1 / 1.25); return true;
             }

@@ -590,7 +590,7 @@ static class Program
             case "view":
             {
                 RequireApp();
-                var o = new JsonObject { ["view"] = Arg(1, "arrange|roll|mixer") };
+                var o = new JsonObject { ["view"] = Arg(1, "arrange|roll|mixer|score") };
                 if (OptPos("at") is { } at) o["at"] = at;
                 if (Opt("track") is { } tr) o["track"] = tr;
                 Console.WriteLine(Post("/view", o)["message"]);
@@ -899,7 +899,7 @@ static class Program
 
     static void Export()
     {
-        string kind = Arg(1, "wav|mp3|stems|midi|png|arrange");
+        string kind = Arg(1, "wav|mp3|stems|midi|musicxml|score|png|arrange");
         string path = Path.GetFullPath(Arg(2, "<path>"));
         var p = GetProject();
         int bitrate = (int)OptD("bitrate", 192);
@@ -912,6 +912,8 @@ static class Program
                 foreach (var f in StemExport.Write(p, path, Has("mp3") ? ".mp3" : ".wav", bitrate)) Console.WriteLine(Loc.T("msg.exported", f));
                 return;
             case "midi" or "mid": MidiWriter.Write(path, p); break;
+            case "musicxml" or "xml": path = Path.ChangeExtension(path, ".musicxml"); MusicXmlWriter.Write(path, p); break;
+            case "score": ScoreLayout.ExportPng(p, path); break;
             case "png": PianoRollPainter.ExportPng(p, Opt("track") is { } t ? p.FindTrack(t) : null, path); break;
             case "arrange": ArrangePainter.ExportPng(p, path); break;
             default: throw new DawException(Loc.T("cli.exportKind"));

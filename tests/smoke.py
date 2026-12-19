@@ -184,6 +184,28 @@ total = sum(len(placed(t)) for t in state()["tracks"])
 check("MIDI：トラック数（指揮＋3）", ntrk == 4, ntrk)
 check("MIDI：ノートオンの数＝置いた音（ループを広げた数）", ons == total, (ons, total))
 
+# 楽譜（MusicXML）：どの小節も、音符と休符の長さの合計が小節の長さになる
+import xml.etree.ElementTree as ET
+mx = TMP / "smoke.musicxml"
+daw("export", "musicxml", mx)
+root = ET.parse(mx).getroot()
+parts = root.findall("part")
+pitched = [t for t in state()["tracks"] if t["instrument"] not in ("drums", "audio") and placed(t)]
+check("楽譜：パートの数＝音のある楽器のトラック（ドラムを除く）", len(parts) == len(pitched), (len(parts), len(pitched)))
+bad = []
+for part in parts:
+    beats, btype = 4, 4
+    for m in part.findall("measure"):
+        if (t := m.find("attributes/time")) is not None:
+            beats, btype = int(t.find("beats").text), int(t.find("beat-type").text)
+        tot = sum(int(n.find("duration").text) for n in m.findall("note") if n.find("chord") is None)
+        if tot != beats * 16 // btype:
+            bad.append((part.get("id"), m.get("number"), tot))
+check("楽譜：小節の長さがそろう", not bad, bad[:5])
+png = TMP / "score.png"
+daw("export", "score", png)
+check("楽譜：画像を書き出せる", png.exists() and png.stat().st_size > 1000)
+
 # WAV：音の高さとテンポの変化
 daw("new", TMP / "pitch.tkd.json", "--bpm", 60)
 ENV["TEKUTEKU_PROJECT"] = str(TMP / "pitch.tkd.json")

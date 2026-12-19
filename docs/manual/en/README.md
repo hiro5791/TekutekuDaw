@@ -48,13 +48,13 @@ Song files (`.tkdaw`) are plain text (JSON), so you can open one in Notepad to s
 
 ## The window
 
-A song opens in the view (Arrange, Piano roll or Mixer) and with the track you had when you last closed it. A song you open for the first time starts in the piano roll.
+A song opens in the view (Arrange, Piano roll, Score or Mixer) and with the track you had when you last closed it. A song you open for the first time starts in the piano roll.
 
 ![Arrange view](images/arrange.png)
 
 - **Menu bar**: File (projects and export), Edit, Track, Record, View, Settings (display language), Help.
-- **First row**: play, stop and record, the current position (bar:beat), tempo, time signature, key, metronome, keys, undo and redo. Switch between Arrange, Piano roll and Mixer on the right.
-- **Second row**: only the tools for the current view. In Arrange: the track shown, add a track, sound, zoom. The piano roll adds the length of new notes, grid, quantize, show key notes and chords to part. The Mixer has no second row.
+- **First row**: play, stop and record, the current position (bar:beat), tempo, time signature, key, metronome, keys, undo and redo. Switch between Arrange, Piano roll, Score and Mixer on the right.
+- **Second row**: only the tools for the current view. In Arrange: the track shown, add a track, sound, zoom. The piano roll adds the length of new notes, grid, quantize, show key notes and chords to part. Score and Mixer have no second row.
 - **Timeline header** (top of the view): bar numbers, time-signature and tempo changes, markers (yellow tags) and the chord track (purple strip).
 - **Right panel**: the change history, newest first. Blue entries are yours and orange ones are Claude's. Hide it with View > History panel.
 - **Bottom row**: messages, and whether the app is accepting commands from Claude.
@@ -159,6 +159,21 @@ Use automation to change a value during the song: raise the volume in the chorus
 
 Here the value stays at 0.8 until bar 9, then moves smoothly down to 0.2 by bar 13. "Add the current value at the cursor" inserts a line at the green cursor. You can automate volume, pan, send amounts and every effect setting. Automated values are drawn as purple lines on the track in the arrange view. An automated value follows its points instead of the slider.
 
+## Score
+
+Click "Score" (Ctrl+4) to see the song as sheet music.
+
+- Each instrument track gets its own staff. Low tracks (such as bass) use the bass clef; the others use the treble clef. Drum and audio tracks are not shown.
+- The key signature comes from the Key box and the time signature from the time signature box. Chords are written above the staff and markers in boxes.
+- Note positions and lengths are rounded to sixteenth notes, triplets included. Notes that cross a barline, or keep sounding while other notes start, are written with ties.
+- Click the score to move the cursor there; Space plays from that point. While playing, a red line moves across the score.
+- You cannot write notes on the score. Place them in the piano roll.
+
+To share the score, the File menu has two items:
+
+- **Export score (MusicXML)**: the common format for notation apps. Open it in MuseScore or another notation app to keep editing it as sheet music.
+- **Print score** (Ctrl+P): lays the score out for the paper and prints it. Choose "Microsoft Print to PDF" as the printer to get a PDF file.
+
 ## Recording
 
 ### Recording vocals
@@ -226,6 +241,8 @@ Exports go to the project's Exports folder unless you choose another place.
 - **Export WAV** (Ctrl+E): an audio file you can use in other apps or in videos.
 - **Export MP3**: a smaller audio file, handy for email or a blog (it uses the MP3 encoder built into Windows).
 - **Export each track as WAV**: one WAV per track, in a "song name stems" folder inside Exports. Every file starts at the top of the song and has the same length, so lining them up in another app gives you the original song. Muted tracks are skipped.
+- **Export score (MusicXML)**: a score file for notation apps, with notes, rests, ties, key and time signatures, chords, markers and tempo (see the Score section).
+- **Print score** (Ctrl+P): prints the score. Choose "Microsoft Print to PDF" to get a PDF.
 - **Export MIDI**: note data that other music apps (such as Waveform Free) can open. It includes the tempo, time signatures, markers and each track's notes. Drums are written with the standard MIDI drum numbers.
 
 ## Making music with Claude
@@ -263,7 +280,8 @@ claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\da
 | Ctrl+Shift+S | Save as |
 | Ctrl+E | Export WAV |
 | Ctrl+T | Add an instrument track |
-| Ctrl+1 / 2 / 3 | Arrange / Piano roll / Mixer |
+| Ctrl+1 / 2 / 3 / 4 | Arrange / Piano roll / Mixer / Score |
+| Ctrl+P | Print score |
 | Ctrl++ / Ctrl+- | Zoom in / out |
 | F1 | Open this manual |
 | Delete | Delete the selected clip in the Arrange view |
@@ -309,6 +327,7 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 | `daw import-audio --file voice.wav --at 5:1` | Place an audio file |
 | `daw export wav song.wav` | Export a WAV file |
 | `daw export mp3 song.mp3` / `daw export stems folder` | Export MP3 / export each track |
+| `daw export musicxml song.musicxml` / `daw export score score.png` | Export the score as MusicXML / as an image |
 | `daw import-midi song.mid --at 1:1` | Import a MIDI file |
 
 When the app has the same song open, commands go through the app and the changes appear on screen right away. Otherwise the command edits the song file directly.
