@@ -96,14 +96,35 @@ public class PianoRollControl : TimelineControl
     /// <summary>音をダブルクリックしたとき（奏法・スラー・ペダルのメニューを出す）</summary>
     public event Action<PlacedNote>? NoteMenuRequested;
 
+    /// <summary>選んでいる音（Note.Id）。Ctrl+クリック・Ctrl+ドラッグで囲む・Ctrl+A で選ぶ。</summary>
+    public readonly HashSet<string> Sel = [];
+    static readonly Pen SelPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(0x11, 0x18, 0x27)), 2));
+    static readonly Brush BandFill = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0x3B, 0x82, 0xF6)));
+    static readonly Pen BandPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(0x3B, 0x82, 0xF6)), 1));
+    static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
+
     PlacedNote? _drag;
-    bool _creating;
+    bool _creating, _band, _group;
+    Point _bandA, _bandB;
     Point _downPt;
     bool _resize, _moved;
     double _grab, _newAbs, _newLen;
     int _newPitch;
 
     Track? Selected => P?.Tracks.FirstOrDefault(t => t.Id == TrackId);
+
+    /// <summary>選んでいる音のうち、いまのトラックに残っているもの。</summary>
+    public List<Note> SelNotes() => Selected is { } t
+        ? t.Clips.SelectMany(c => c.Notes).Where(n => Sel.Contains(n.Id)).ToList() : [];
+
+    public void SelectAll()
+    {
+        Sel.Clear();
+        if (Selected is { } t && !t.IsAudio) foreach (var n in t.Clips.SelectMany(c => c.Notes)) Sel.Add(n.Id);
+        InvalidateVisual();
+    }
+
+    public void ClearSel() { if (Sel.Count == 0) return; Sel.Clear(); InvalidateVisual(); }
 
     public void Refresh()
     {
@@ -122,11 +143,28 @@ public class PianoRollControl : TimelineControl
             var r = new Rect(Layout.X(_newAbs), Layout.Y(_newPitch), Math.Max(3, _newLen * Layout.PxPerBeat), Layout.RowH);
             dc.DrawRoundedRectangle(Theme.UserGhost, Theme.SelectedEdge, r, 2, 2);
         }
-        if (_drag != null && _moved)
+        var t = Selected;
+        if (t != null && Sel.Count > 0)
+            foreach (var n in t.Placed())
+                if (Sel.Contains(n.Note.Id) && Layout.RowOf(n.Pitch) >= 0)
+                    dc.DrawRoundedRectangle(null, SelPen, new Rect(Layout.X(n.Start) - 1, Layout.Y(n.Pitch) - 1, Math.Max(3, n.Length * Layout.PxPerBeat) + 2, Layout.RowH + 2), 3, 3);
+        if (_drag is { } d0 && _moved)
         {
-            var r = new Rect(Layout.X(_newAbs), Layout.Y(_newPitch), Math.Max(3, _newLen * Layout.PxPerBeat), Layout.RowH);
-            dc.DrawRoundedRectangle(null, Theme.SelectedEdge, r, 2, 2);
+            if (_group && t != null)
+            {
+                // まとめて動かすとき：選んだ音を、つかんだ音と同じだけずらして影を描く
+                double db = _newAbs - d0.Start; int dp = _newPitch - d0.Pitch;
+                foreach (var n in t.Placed())
+                    if (Sel.Contains(n.Note.Id) && Layout.RowOf(n.Pitch + dp) >= 0)
+                        dc.DrawRoundedRectangle(null, Theme.SelectedEdge, new Rect(Layout.X(n.Start + db), Layout.Y(n.Pitch + dp), Math.Max(3, n.Length * Layout.PxPerBeat), Layout.RowH), 2, 2);
+            }
+            else
+            {
+                var r = new Rect(Layout.X(_newAbs), Layout.Y(_newPitch), Math.Max(3, _newLen * Layout.PxPerBeat), Layout.RowH);
+                dc.DrawRoundedRectangle(null, Theme.SelectedEdge, r, 2, 2);
+            }
         }
+        if (_band) dc.DrawRectangle(BandFill, BandPen, new Rect(_bandA, _bandB));
     }
 
     PlacedNote? Hit(Point pt)
@@ -166,6 +204,21 @@ public class PianoRollControl : TimelineControl
             NoteMenuRequested?.Invoke(dbl);
             return;
         }
+        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (ctrl && !Layout.Drum)
+        {
+            // Ctrl+クリックで選ぶ・外す。空いた所から Ctrl+ドラッグで囲んで選ぶ
+            if (hit is { } c) { if (!Sel.Remove(c.Note.Id)) Sel.Add(c.Note.Id); InvalidateVisual(); return; }
+            _band = true; _bandA = _bandB = pt;
+            CaptureMouse();
+            return;
+        }
+        if (hit == null && Sel.Count > 0 && !Layout.Drum)
+        {
+            // 選んでいるときに空いた所をクリックすると、選ぶのをやめる（音は置かない）
+            ClearSel();
+            return;
+        }
         if (hit is { } h)
         {
             if (Layout.Drum)
@@ -175,6 +228,7 @@ public class PianoRollControl : TimelineControl
             }
             _drag = h; _moved = false;
             _resize = pt.X > Layout.X(h.End) - 7;
+            _group = !_resize && Sel.Count > 1 && Sel.Contains(h.Note.Id);
             _grab = beat - h.Start;
             _newAbs = h.Start; _newLen = h.Length; _newPitch = h.Pitch;
             PickLength(h.Length);   // 触った音の長さを、次に置く音の長さにする
@@ -208,6 +262,7 @@ public class PianoRollControl : TimelineControl
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var pt = e.GetPosition(this);
+        if (_band) { _bandB = pt; InvalidateVisual(); return; }
         if (_creating)
         {
             if (!_moved && Math.Abs(pt.X - _downPt.X) < 4) return;   // 少し動いただけならクリックのまま
@@ -237,6 +292,18 @@ public class PianoRollControl : TimelineControl
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
+        if (e.ChangedButton == MouseButton.Left && _band)
+        {
+            _band = false;
+            ReleaseMouseCapture();
+            var r = new Rect(_bandA, _bandB);
+            if (Selected is { } bt)
+                foreach (var n in bt.Placed())
+                    if (Layout.RowOf(n.Pitch) >= 0 && r.IntersectsWith(new Rect(Layout.X(n.Start), Layout.Y(n.Pitch), Math.Max(3, n.Length * Layout.PxPerBeat), Layout.RowH)))
+                        Sel.Add(n.Note.Id);
+            InvalidateVisual();
+            return;
+        }
         if (e.ChangedButton == MouseButton.Left && _creating)
         {
             _creating = false;
@@ -261,6 +328,20 @@ public class PianoRollControl : TimelineControl
         ReleaseMouseCapture();
         bool changed = Math.Abs(_newAbs - d.Start) > 1e-9 || Math.Abs(_newLen - d.Length) > 1e-9 || _newPitch != d.Pitch;
         if (_moved && changed && _resize) PickLength(_newLen);
+        if (_moved && changed && _group && Selected is { } gt)
+        {
+            // 選んだ音をまとめて同じだけ動かす（曲の頭より前には出さない）
+            double minStart = gt.Sources().Where(n => Sel.Contains(n.Note.Id)).Select(n => n.Start).DefaultIfEmpty(0).Min();
+            double db = Math.Max(_newAbs - d.Start, -minStart);
+            int dp = _newPitch - d.Pitch;
+            var o = new JsonObject { ["op"] = "updateNotes", ["track"] = gt.Id, ["ids"] = new JsonArray(Sel.Select(x => (JsonNode)x!).ToArray()) };
+            if (Math.Abs(db) > 1e-9) o["shift"] = db;
+            if (dp != 0) o["transpose"] = dp;
+            _group = false;
+            if (o.Count > 3) Apply(o); else InvalidateVisual();
+            return;
+        }
+        _group = false;
         if (_moved && changed)
         {
             double repOffset = d.Start - (d.Clip.Start + d.Note.Start);   // ループの繰り返しをつかんだときのずれ

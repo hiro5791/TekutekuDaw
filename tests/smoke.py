@@ -276,6 +276,35 @@ check("楽譜：奏法・転調・ペダルがあっても長さがそろう", n
 mid4 = TMP / "art.mid"
 daw("export", "midi", mid4)
 check("MIDI：ペダルはコントロールチェンジ64", b"\xb0\x40\x7f" in mid4.read_bytes() or b"\x40\x7f" in mid4.read_bytes())
+# 小節の挿入・削除：後ろの音・コード・マーカー・テンポ・転調・ペダルがまとめてずれる
+daw("new", TMP / "bars.tkd.json")
+ENV["TEKUTEKU_PROJECT"] = str(TMP / "bars.tkd.json")
+daw("add-track", "--name", "p", "--instrument", "piano")
+daw("add-notes", "--track", "p", "--melody", "C4/4 D4/4 E4/4 F4/4")
+daw("chords", "C G Am F")
+daw("add-marker", "--name", "B", "--at", "3:1")
+daw("tempo", 100, "--at", "4:1")
+daw("key", "G", "--bar", 3)
+daw("pedal", "--track", "p", "--bars")
+before = state()
+daw("insert-bars", "--bar", 2, "--count", 2)
+st = state()
+starts = sorted(n["start"] + c["start"] for c in track(st, "p")["clips"] for n in c["notes"])
+check("小節の挿入：2小節目から後ろが2小節ずれる", starts == [0, 12, 16, 20], starts)
+check("小節の挿入：コード・マーカー・テンポ・転調もずれる",
+      [c["start"] for c in st["chords"]] == [0, 12, 16, 20] and st["markers"][0]["start"] == 16
+      and st["tempos"][0]["beat"] == 20 and st["keyChanges"] == [{"bar": 5, "key": "G"}],
+      (st["chords"], st["markers"], st["tempos"], st["keyChanges"]))
+check("小節の挿入：ペダルもずれる", [r["start"] for r in track(st, "p")["pedal"]] == [0, 12, 16, 20], track(st, "p")["pedal"])
+daw("remove-bars", "--bar", 2, "--count", 2)
+st = state()
+starts2 = sorted(n["start"] + c["start"] for c in track(st, "p")["clips"] for n in c["notes"])
+check("小節の削除：挿入した小節を消すと元に戻る", starts2 == [0, 4, 8, 12] and st["tempos"][0]["beat"] == 12 and st["keyChanges"] == before["keyChanges"],
+      (starts2, st["tempos"], st["keyChanges"]))
+daw("remove-bars", "--bar", 3, "--count", 1)
+st = state()
+check("小節の削除：消した小節の転調は、後ろの調が変わらないように残す", st["keyChanges"] == [{"bar": 3, "key": "G"}], st["keyChanges"])
+check("小節の削除：0小節は断る", daw("remove-bars", "--bar", 2, "--count", 0, ok=False).returncode != 0)
 
 # WAV：音の高さとテンポの変化
 daw("new", TMP / "pitch.tkd.json", "--bpm", 60)

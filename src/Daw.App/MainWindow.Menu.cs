@@ -66,6 +66,14 @@ public partial class MainWindow
         Add(edit, "ui.undo", () => Session.Undo(), "Ctrl+Z", enabled: Session.CanUndo);
         Add(edit, "ui.redo", () => Session.Redo(), "Ctrl+Y", enabled: Session.CanRedo);
         Sep(edit);
+        bool roll = _view == "roll" && SelectedTrack is { IsAudio: false };
+        Add(edit, "menu.selectAll", () => { SetView("roll"); Roll.SelectAll(); }, "Ctrl+A", enabled: roll);
+        Add(edit, "menu.cut", () => { if (CopyNotes()) DeleteSelectedNotes(); }, "Ctrl+X", enabled: roll && Roll.Sel.Count > 0);
+        Add(edit, "menu.copy", () => CopyNotes(), "Ctrl+C", enabled: roll && Roll.Sel.Count > 0);
+        Add(edit, "menu.paste", PasteNotes, "Ctrl+V", enabled: roll && _copied.Count > 0);
+        Sep(edit);
+        Add(edit, "menu.insertBars", () => InsertOrRemoveBars(true));
+        Add(edit, "menu.removeBars", () => InsertOrRemoveBars(false));
         Add(edit, "ui.quantize", () => Quantize_Click(this, new RoutedEventArgs()));
         Add(edit, "ui.chordsToTrack", () => ChordsToTrack_Click(this, new RoutedEventArgs()));
         Add(edit, "menu.keyChange", ChangeKeyAtCursor);

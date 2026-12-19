@@ -202,6 +202,7 @@ public partial class MainWindow : Window
             KeysColumn.Width = new GridLength(drum ? 100 : 56);
         }
         Arrange.Layout.Beats = beats;
+        if (Roll.TrackId != _trackId) Roll.Sel.Clear();
         Roll.TrackId = _trackId;
         Velocity.TrackId = _trackId;
         Headers.SelTrackId = _trackId;
@@ -724,7 +725,9 @@ public partial class MainWindow : Window
             mi.Click += (_, _) => act();
             menu.Items.Add(mi);
         }
-        void Style(JsonObject o) { o["op"] = "setNoteStyle"; o["ids"] = new JsonArray(n.Note.Id); Apply(o); }
+        // 選んでいる音をダブルクリックしたときは、選んだ音すべてに付ける
+        var ids = Roll.Sel.Contains(n.Note.Id) ? Roll.SelNotes().Select(x => x.Id).ToList() : [n.Note.Id];
+        void Style(JsonObject o) { o["op"] = "setNoteStyle"; o["ids"] = new JsonArray(ids.Select(x => (JsonNode)x!).ToArray()); Apply(o); }
         Check(Loc.T("ui.artNone"), n.Note.Art == null, () => Style(new JsonObject { ["art"] = "none" }));
         foreach (var art in Note.Arts)
             Check(Loc.T("ui." + art), n.Note.Art == art, () => Style(new JsonObject { ["art"] = art }));
@@ -739,6 +742,97 @@ public partial class MainWindow : Window
         if (n.Track.Pedal is { Count: > 0 })
             Item(menu, Loc.T("ui.pedalClear"), () => Apply(new JsonObject { ["op"] = "pedal", ["track"] = tid, ["clear"] = true }));
         Open(menu);
+    }
+
+    // ---- ピアノロールで選んだ音のコピー・貼り付け・移調など ----
+    record CopiedNote(int Pitch, double Start, double Length, int Velocity, string? Art, bool Slur);
+    static List<CopiedNote> _copied = [];
+
+    /// <summary>ピアノロールのキー操作。処理したら true。</summary>
+    bool RollKey(KeyEventArgs e)
+    {
+        var mod = Keyboard.Modifiers;
+        if (SelectedTrack is not { IsAudio: false } t) return false;
+        var sel = Roll.SelNotes();
+        if (mod == ModifierKeys.Control)
+            switch (e.Key)
+            {
+                case Key.A: Roll.SelectAll(); return true;
+                case Key.C: CopyNotes(); return true;
+                case Key.X: if (CopyNotes()) DeleteSelectedNotes(); return true;
+                case Key.V: PasteNotes(); return true;
+            }
+        if (sel.Count == 0) return false;
+        if (mod == ModifierKeys.None && e.Key == Key.Escape) { Roll.ClearSel(); return true; }
+        if (mod == ModifierKeys.None && e.Key == Key.Delete) { DeleteSelectedNotes(); return true; }
+        if (mod is ModifierKeys.None or ModifierKeys.Shift && e.Key is Key.Up or Key.Down)
+        {
+            int d = (e.Key == Key.Up ? 1 : -1) * (mod == ModifierKeys.Shift ? 12 : 1);
+            Apply(SelOp(t, "transpose", d));
+            return true;
+        }
+        if (mod == ModifierKeys.None && e.Key is Key.Left or Key.Right)
+        {
+            double minStart = t.Sources().Where(n => Roll.Sel.Contains(n.Note.Id)).Select(n => n.Start).DefaultIfEmpty(0).Min();
+            double d = e.Key == Key.Right ? Roll.Grid : -Math.Min(Roll.Grid, minStart);
+            if (d != 0) Apply(SelOp(t, "shift", d));
+            return true;
+        }
+        return false;
+    }
+
+    JsonObject SelOp(Track t, string key, double value) => new()
+    {
+        ["op"] = "updateNotes", ["track"] = t.Id, [key] = value,
+        ["ids"] = new JsonArray(Roll.SelNotes().Select(n => (JsonNode)n.Id!).ToArray()),
+    };
+
+    bool CopyNotes()
+    {
+        if (SelectedTrack is not { } t) return false;
+        var src = t.Sources().Where(n => Roll.Sel.Contains(n.Note.Id)).ToList();
+        if (src.Count == 0) return false;
+        double first = src.Min(n => n.Start);
+        _copied = [.. src.Select(n => new CopiedNote(n.Pitch, n.Start - first, n.Length, n.Velocity, n.Note.Art, n.Note.Slur))];
+        StatusText.Text = Loc.T("msg.notesCopied", _copied.Count);
+        return true;
+    }
+
+    void DeleteSelectedNotes()
+    {
+        if (SelectedTrack is not { } t || Roll.SelNotes() is not { Count: > 0 } sel) return;
+        Apply(new JsonObject { ["op"] = "removeNotes", ["track"] = t.Id, ["ids"] = new JsonArray(sel.Select(n => (JsonNode)n.Id!).ToArray()) });
+        Roll.ClearSel();
+    }
+
+    /// <summary>コピーした音を、カーソルの位置から貼り付けて、貼り付けた音を選ぶ。</summary>
+    void PasteNotes()
+    {
+        if (_copied.Count == 0 || SelectedTrack is not { IsAudio: false } t) return;
+        var before = t.Clips.SelectMany(c => c.Notes).Select(n => n.Id).ToHashSet();
+        var arr = new JsonArray();
+        foreach (var c in _copied)
+        {
+            var n = new JsonObject { ["pitch"] = c.Pitch, ["start"] = _cursor + c.Start, ["length"] = c.Length, ["velocity"] = c.Velocity };
+            if (c.Art != null) n["art"] = c.Art;
+            if (c.Slur) n["slur"] = true;
+            arr.Add(n);
+        }
+        if (!Apply(new JsonObject { ["op"] = "addNotes", ["track"] = t.Id, ["notes"] = arr })) return;
+        Roll.Sel.Clear();
+        foreach (var n in t.Clips.SelectMany(c => c.Notes)) if (!before.Contains(n.Id)) Roll.Sel.Add(n.Id);
+        Roll.InvalidateVisual();
+    }
+
+    /// <summary>カーソルの小節に空の小節を入れる（insert）・カーソルの小節から消して詰める。</summary>
+    void InsertOrRemoveBars(bool insert)
+    {
+        int bar = Session.Project.BarAt(_cursor).Bar;
+        string? s = InputDialog.Show(this, Loc.T(insert ? "menu.insertBars" : "menu.removeBars"),
+            Loc.T(insert ? "ui.insertBarsPrompt" : "ui.removeBarsPrompt", bar), "1");
+        if (s == null) return;
+        if (!int.TryParse(s.Trim(), out int count) || count < 1) { ShowError(Loc.T("err.barCount")); return; }
+        Apply(new JsonObject { ["op"] = insert ? "insertBars" : "removeBars", ["bar"] = bar, ["count"] = count });
     }
 
     /// <summary>カーソルのある小節から調を変える（空にすると、その小節の転調を消す）。</summary>
@@ -942,6 +1036,7 @@ public partial class MainWindow : Window
         if (Keyboard.FocusedElement is TextBox) return;
         bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         if (MenuShortcut(e)) { e.Handled = true; return; }
+        if (_view == "roll" && RollKey(e)) { e.Handled = true; return; }
         if (KeyboardNote(e, true)) { e.Handled = true; return; }
         if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.Shift)
         {

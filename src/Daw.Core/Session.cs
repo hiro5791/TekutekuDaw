@@ -564,25 +564,7 @@ public class Session
                 var (t, c) = p.FindClip(J.Str(o, "clip"));
                 double at = NeedPos(o, "at");
                 if (at <= c.Start + Eps || at >= c.End - Eps) throw new DawException(Loc.T("err.splitOutside", P(at)));
-                Materialize(c);
-                double cut = at - c.Start;
-                var right = new Clip { Id = p.NewId("c"), Name = c.Name, Start = at, Length = c.End - at };
-                if (c.IsAudio)
-                {
-                    var tm = new TempoMap(p);
-                    right.Audio = c.Audio; right.Gain = c.Gain; right.FadeOut = c.FadeOut;
-                    right.Offset = c.Offset + tm.Seconds(at) - tm.Seconds(c.Start);
-                    c.FadeOut = 0;
-                }
-                foreach (var n in c.Notes.Where(n => n.Start >= cut - Eps).ToList())
-                {
-                    c.Notes.Remove(n);
-                    n.Start -= cut;
-                    right.Notes.Add(n);
-                }
-                c.Length = cut;
-                t.Clips.Add(right);
-                SortClips(t);
+                SplitAt(t, c, at);
                 return Loc.T("op.splitClip", c.Id, P(at));
             }
             case "addAudio":
@@ -949,6 +931,10 @@ public class Session
                 p.KeyChanges.Sort((a, b) => a.Bar.CompareTo(b.Bar));
                 return Loc.T("op.setKeyAt", key, bar);
             }
+            case "insertBars":
+                return ShiftBars((int)(J.Num(o, "bar") ?? throw Missing("bar")), (int)(J.Num(o, "count") ?? 1), true);
+            case "removeBars":
+                return ShiftBars((int)(J.Num(o, "bar") ?? throw Missing("bar")), (int)(J.Num(o, "count") ?? 1), false);
             case "removeKey":
             {
                 int bar = (int)(J.Num(o, "bar") ?? throw Missing("bar"));
@@ -1261,6 +1247,137 @@ public class Session
     }
 
     /// <summary>音声のクリップから from〜to の部分を切り取る（録音で上書きするとき、範囲を消すとき）。</summary>
+    /// <summary>クリップを at で2つに分け、右側を返す。</summary>
+    Clip SplitAt(Track t, Clip c, double at)
+    {
+        var p = Project;
+        Materialize(c);
+        double cut = at - c.Start;
+        var right = new Clip { Id = p.NewId("c"), Name = c.Name, Start = at, Length = c.End - at };
+        if (c.IsAudio)
+        {
+            var tm = new TempoMap(p);
+            right.Audio = c.Audio; right.Gain = c.Gain; right.FadeOut = c.FadeOut;
+            right.Offset = c.Offset + tm.Seconds(at) - tm.Seconds(c.Start);
+            c.FadeOut = 0;
+        }
+        foreach (var n in c.Notes.Where(n => n.Start >= cut - Eps).ToList())
+        {
+            c.Notes.Remove(n);
+            n.Start -= cut;
+            right.Notes.Add(n);
+        }
+        c.Length = cut;
+        t.Clips.Add(right);
+        SortClips(t);
+        return right;
+    }
+
+    /// <summary>
+    /// 小節を入れる（count &gt; 0）・消す（count &lt; 0 のときは -count 小節）。bar から後ろの全部
+    /// （音・クリップ・コード・マーカー・テンポ・拍子・調・オートメーション・ペダル）をずらす。
+    /// </summary>
+    string ShiftBars(int bar, int count, bool insert)
+    {
+        var p = Project;
+        if (bar < 1) throw new DawException(Loc.T("err.barRange"));
+        if (count < 1 || count > 999) throw new DawException(Loc.T("err.barCount"));
+        double B = p.BarStart(bar);
+        if (insert)
+        {
+            foreach (var ts in p.TimeSigs) if (ts.Bar >= bar) ts.Bar += count;
+            foreach (var k in p.KeyChanges) if (k.Bar >= bar) k.Bar += count;
+            double L = p.BarStart(bar + count) - B;
+            foreach (var t in p.Tracks)
+            {
+                foreach (var c in t.Clips.Where(c => c.Start < B - Eps && c.End > B + Eps).ToList()) SplitAt(t, c, B);
+                foreach (var c in t.Clips) if (c.Start >= B - Eps) c.Start += L;
+                if (t.Pedal != null)
+                {
+                    foreach (var r in t.Pedal.Where(r => r.Start < B - Eps && r.End > B + Eps).ToList())
+                    {
+                        t.Pedal.Add(new PedalRange { Start = B, End = r.End });
+                        r.End = B;
+                    }
+                    foreach (var r in t.Pedal) if (r.Start >= B - Eps) { r.Start += L; r.End += L; }
+                    t.Pedal.Sort((a, b) => a.Start.CompareTo(b.Start));
+                }
+            }
+            foreach (var ch in p.Chords.Where(c => c.Start < B - Eps && c.End > B + Eps).ToList())
+            {
+                p.Chords.Add(new ChordEvent { Id = p.NewId("k"), Name = ch.Name, Start = B, Length = ch.End - B });
+                ch.Length = B - ch.Start;
+            }
+            foreach (var ch in p.Chords) if (ch.Start >= B - Eps) ch.Start += L;
+            p.Chords.Sort((a, b) => a.Start.CompareTo(b.Start));
+            foreach (var m in p.Markers) if (m.Start >= B - Eps) m.Start += L;
+            foreach (var tc in p.Tempos) if (tc.Beat >= B - Eps && tc.Beat > Eps) tc.Beat += L;
+            foreach (var a in p.Automations) foreach (var pt in a.Points) if (pt.Beat >= B - Eps) pt.Beat += L;
+            return Loc.T("op.insertBars", bar, count);
+        }
+        else
+        {
+            double E = p.BarStart(bar + count), L = E - B;
+            // 消す範囲の後ろの拍子・調・テンポを覚えておき、詰めたあとも同じになるようにする
+            var sigE = p.BarAt(E);
+            string keyE = p.KeyAt(E);
+            double bpmE = new TempoMap(p).BpmAt(E);
+            bool beyond = p.LengthBeats > E + Eps || p.NotesEnd > E + Eps;
+            double F(double x) => x < B ? x : x < E ? B : x - L;
+            foreach (var t in p.Tracks)
+            {
+                foreach (var c in t.Clips.Where(c => c.Start < B - Eps && c.End > B + Eps).ToList()) SplitAt(t, c, B);
+                foreach (var c in t.Clips.Where(c => c.Start < E - Eps && c.End > E + Eps).ToList()) SplitAt(t, c, E);
+                t.Clips.RemoveAll(c => c.Start >= B - Eps && c.End <= E + Eps);
+                foreach (var c in t.Clips) if (c.Start >= E - Eps) c.Start -= L;
+                SortClips(t);
+                if (t.Pedal != null)
+                {
+                    foreach (var r in t.Pedal) { r.Start = F(r.Start); r.End = F(r.End); }
+                    t.Pedal.RemoveAll(r => r.End - r.Start < Eps);
+                    if (t.Pedal.Count == 0) t.Pedal = null;
+                }
+            }
+            foreach (var ch in p.Chords) { double s0 = F(ch.Start), e0 = F(ch.End); ch.Start = s0; ch.Length = e0 - s0; }
+            p.Chords.RemoveAll(c => c.Length < Eps);
+            p.Markers.RemoveAll(m => m.Start >= B - Eps && m.Start < E - Eps);
+            foreach (var m in p.Markers) if (m.Start >= E - Eps) m.Start -= L;
+            foreach (var a in p.Automations)
+            {
+                bool inside = a.Points.Any(x => x.Beat >= B - Eps && x.Beat < E - Eps);
+                double vE = a.At(E);
+                a.Points.RemoveAll(x => x.Beat >= B - Eps && x.Beat < E - Eps);
+                foreach (var pt in a.Points) if (pt.Beat >= E - Eps) pt.Beat -= L;
+                if (inside) { a.Points.Add(new AutoPoint { Beat = B, Value = vE }); a.Points = [.. a.Points.OrderBy(x => x.Beat)]; }
+            }
+            p.Tempos.RemoveAll(t => t.Beat >= B - Eps && t.Beat < E - Eps);
+            foreach (var t in p.Tempos) if (t.Beat >= E - Eps) t.Beat -= L;
+            p.TimeSigs.RemoveAll(t => t.Bar >= bar && t.Bar < bar + count);
+            foreach (var t in p.TimeSigs) if (t.Bar >= bar + count) t.Bar -= count;
+            p.KeyChanges.RemoveAll(k => k.Bar >= bar && k.Bar < bar + count);
+            foreach (var k in p.KeyChanges) if (k.Bar >= bar + count) k.Bar -= count;
+            if (beyond)
+            {
+                if (Math.Abs(new TempoMap(p).BpmAt(B) - bpmE) > 1e-6 && !p.Tempos.Any(t => Math.Abs(t.Beat - B) < Eps))
+                {
+                    if (B < Eps) p.Bpm = bpmE; else { p.Tempos.Add(new TempoChange { Beat = B, Bpm = bpmE }); p.Tempos.Sort((a, b) => a.Beat.CompareTo(b.Beat)); }
+                }
+                var now = p.BarAt(B);
+                if ((now.Num != sigE.Num || now.Den != sigE.Den) && !p.TimeSigs.Any(t => t.Bar == bar))
+                {
+                    if (bar == 1) p.TimeSig = [sigE.Num, sigE.Den];
+                    else { p.TimeSigs.Add(new TimeSigChange { Bar = bar, Num = sigE.Num, Den = sigE.Den }); p.TimeSigs.Sort((a, b) => a.Bar.CompareTo(b.Bar)); }
+                }
+                if (p.KeyAt(B) != keyE && !p.KeyChanges.Any(k => k.Bar == bar))
+                {
+                    if (bar == 1) p.Key = keyE;
+                    else { p.KeyChanges.Add(new KeyChange { Bar = bar, Key = keyE }); p.KeyChanges.Sort((a, b) => a.Bar.CompareTo(b.Bar)); }
+                }
+            }
+            return Loc.T("op.removeBars", bar, count);
+        }
+    }
+
     void CutAudio(Track t, double from, double to)
     {
         var tm = new TempoMap(Project);

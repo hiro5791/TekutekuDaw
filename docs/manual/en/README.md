@@ -105,6 +105,10 @@ The piano roll edits the notes of the selected track on a grid: time runs left t
 | Change its length | Drag the note's right edge |
 | Delete it | Right-click the note |
 | Add articulation, slur or pedal | Double-click the note (choose from the menu) |
+| Select notes | Ctrl+click a note (again to deselect), Ctrl+drag from an empty spot to draw a box, or Ctrl+A for all |
+| Move selected notes together | Drag any selected note. Up/Down moves them a semitone (Shift+Up/Down an octave), Left/Right one grid step |
+| Delete selected notes | Delete |
+| Copy and paste | Ctrl+C copies, Ctrl+V pastes at the cursor (Ctrl+X cuts) |
 | Change velocity | Drag the bars in the Velocity strip at the bottom |
 | Line notes up | Click Quantize (snaps to the grid) |
 
@@ -112,6 +116,8 @@ The piano roll edits the notes of the selected track on a grid: time runs left t
 - **Grid**: the step used when placing and moving notes: 1/4 to 1/32, plus triplets (1/8 and 1/16 triplets).
 - **Show key notes**: highlights the rows for notes in the key (for C: C D E F G A B).
 - **+ / −**: zoom in and out horizontally.
+
+Selected notes have a black outline. Clicking an empty spot while notes are selected deselects them (no note is placed); Esc also deselects. Double-clicking a selected note applies articulation and the like to every selected note. Pasted notes stay selected.
 
 Middle C is the row labeled "C4".
 
@@ -249,6 +255,12 @@ Type into Tempo, Time sig or Key on the top row and press Enter.
 
 To change key partway through a song, put the cursor on the bar where it changes and choose Edit > Change key from the cursor's bar…, then type the new key. The key changes from that bar on, for the key notes shown in the piano roll and for the key signature in the score. The timeline header shows the change as "Key: G". To remove it, do the same at that bar, leave the box empty and press OK.
 
+### Inserting and deleting bars
+
+To add bars partway through a song (an intro, or one more bar in the middle), put the cursor on that bar, choose Edit > Insert bars at the cursor's bar… and type how many. Everything from that bar on (notes on every track, chords, markers, tempo, time signature and key changes, pedal and automation) moves back together.
+
+Edit > Delete bars from the cursor's bar… does the opposite: it deletes that many bars from there and moves what follows forward. If a tempo, time signature or key change was inside the deleted bars, it is put back where the gap closed, so the rest of the song keeps its tempo, time signature and key.
+
 To change the tempo or time signature partway through a song, ask Claude or use a command (`daw tempo 120 --at 9:1`, `daw time-sig 3/4 --bar 17`). Changes are shown in the timeline header as "♩=120" or "3/4".
 
 ## Markers
@@ -310,7 +322,10 @@ claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\da
 | Ctrl+P | Print score |
 | Ctrl++ / Ctrl+- | Zoom in / out |
 | F1 | Open this manual |
-| Delete | Delete the selected clip in the Arrange view |
+| Delete | Delete the selected clip in the Arrange view (the selected notes in the piano roll) |
+| Ctrl+A / Ctrl+C / Ctrl+X / Ctrl+V | In the piano roll: select all notes / copy / cut / paste at the cursor |
+| Up/Down / Shift+Up/Down / Left/Right | In the piano roll: move selected notes a semitone / an octave / one grid step |
+| Esc | In the piano roll: deselect |
 | R | Start or stop recording |
 | A–K, W–U, Z, X | Play notes while "⌨ Keys" is on |
 
@@ -353,6 +368,7 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 | `daw import-audio --file voice.wav --at 5:1` | Place an audio file |
 | `daw export wav song.wav` | Export a WAV file |
 | `daw export mp3 song.mp3` / `daw export stems folder` | Export MP3 / export each track |
+| `daw insert-bars --bar 5 --count 2` / `daw remove-bars --bar 5 --count 2` | Insert 2 bars at bar 5 / delete 2 bars from bar 5 |
 | `daw key G --bar 17` | Change key to G from bar 17 (`daw remove-key --bar 17` removes it) |
 | `daw note-style --track Melody --ids n5,n6 --art staccato` | Add an articulation (`--slur on` for a slur) |
 | `daw pedal --track Piano --bars` | Pedal every bar (`--down 5:1`, `--up 6:1`, `--clear`) |

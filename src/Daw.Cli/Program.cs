@@ -574,6 +574,12 @@ static class Program
             case "key":
                 Op(new() { ["op"] = "setKey", ["key"] = Arg(1, "<key>"), ["bar"] = OptD("bar", 1) });
                 break;
+            case "insert-bars":
+                Op(new() { ["op"] = "insertBars", ["bar"] = D(Need("bar")), ["count"] = D(Opt("count") ?? "1") });
+                break;
+            case "remove-bars":
+                Op(new() { ["op"] = "removeBars", ["bar"] = D(Need("bar")), ["count"] = D(Opt("count") ?? "1") });
+                break;
             case "remove-key":
                 Op(new() { ["op"] = "removeKey", ["bar"] = D(Need("bar")) });
                 break;
