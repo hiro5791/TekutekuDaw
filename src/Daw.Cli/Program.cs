@@ -67,6 +67,7 @@ static class Program
     static double D(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
         ? d : throw new DawException(Loc.T("err.number", s));
     static double OptD(string k, double def) => Opt(k) is { } s ? D(s) : def;
+    static bool OnOff(string v) => v.Trim().ToLowerInvariant() is "on" or "true" or "1" or "yes";
     static string By => Opt("by") ?? "claude";
 
     /// <summary>位置（拍の数か「小節:拍」）を、そのまま操作に渡せる形にする。</summary>
@@ -308,9 +309,28 @@ static class Program
             case "update-note":
             {
                 var o = new JsonObject { ["op"] = "updateNote", ["id"] = Need("id") };
-                foreach (string k in new[] { "pitch", "length", "velocity" })
+                foreach (string k in new[] { "pitch", "length", "velocity", "art" })
                     if (Opt(k) is { } v) o[k] = v;
+                if (Opt("slur") is { } sl) o["slur"] = OnOff(sl);
                 if ((OptPos("start") ?? OptPos("at")) is { } s) o["start"] = s;
+                Op(o);
+                break;
+            }
+            case "note-style":
+            {
+                var o = Selection(new() { ["op"] = "setNoteStyle", ["track"] = Need("track") });
+                if (Opt("art") is { } art) o["art"] = art;
+                if (Opt("slur") is { } sl) o["slur"] = OnOff(sl);
+                Op(o);
+                break;
+            }
+            case "pedal":
+            {
+                var o = new JsonObject { ["op"] = "pedal", ["track"] = Need("track") };
+                if (OptPos("down") is { } d) o["down"] = d;
+                else if (OptPos("up") is { } u) o["up"] = u;
+                else if (Has("bars")) o["bars"] = true;
+                else if (Has("clear")) o["clear"] = true;
                 Op(o);
                 break;
             }
@@ -552,7 +572,10 @@ static class Program
                 Op(new() { ["op"] = "removeTimeSig", ["bar"] = D(Need("bar")) });
                 break;
             case "key":
-                Op(new() { ["op"] = "setKey", ["key"] = Arg(1, "<key>") });
+                Op(new() { ["op"] = "setKey", ["key"] = Arg(1, "<key>"), ["bar"] = OptD("bar", 1) });
+                break;
+            case "remove-key":
+                Op(new() { ["op"] = "removeKey", ["bar"] = D(Need("bar")) });
                 break;
             case "title":
                 Op(new() { ["op"] = "setTitle", ["title"] = Arg(1, "<title>") });
@@ -718,6 +741,8 @@ static class Program
             Console.WriteLine(Loc.T("st.tempos", string.Join(", ", p.Tempos.Select(t => $"{F(t.Beat)} ♩={Loc.N(t.Bpm)}"))));
         if (p.TimeSigs.Count > 0)
             Console.WriteLine(Loc.T("st.timeSigs", string.Join(", ", p.TimeSigs.Select(t => Loc.T("st.timeSigItem", t.Bar, t.Num, t.Den)))));
+        if (p.KeyChanges.Count > 0)
+            Console.WriteLine(Loc.T("st.keys", string.Join(", ", p.KeyChanges.Select(k => $"{F(p.BarStart(k.Bar))} {k.Key}"))));
         if (p.Markers.Count > 0)
             Console.WriteLine(Loc.T("st.markers", string.Join(", ", p.Markers.Select(m => $"{m.Name} {F(m.Start)}"))));
         if (p.Chords.Count > 0)
@@ -735,12 +760,15 @@ static class Program
                 if (c.IsAudio)
                     loop = $"  ♪ {c.Audio}" + (c.Offset != 0 ? $" offset={Loc.N(Math.Round(c.Offset, 3))}s" : "") + (c.Gain != 0 ? $" gain={Loc.N(c.Gain)}dB" : "")
                         + (c.FadeIn > 0 ? $" fadeIn={Loc.N(c.FadeIn)}s" : "") + (c.FadeOut > 0 ? $" fadeOut={Loc.N(c.FadeOut)}s" : "");
+                if (c == t.Clips[0] && t.Pedal is { Count: > 0 } ped)
+                    Console.WriteLine("    " + Loc.T("st.pedal", string.Join(", ", ped.Select(r => $"{F(r.Start)}–{F(r.End)}"))));
                 Console.WriteLine(Loc.T("st.clip", c.Id, c.Name.Length > 0 ? $" 「{c.Name}」" : "", F(c.Start), F(c.End), Loc.N(c.Length), loop));
                 if (!full) continue;
                 foreach (var n in c.Notes)
                 {
                     string name = t.IsDrums ? Drums.Name(n.Pitch) : Pitch.Name(n.Pitch);
-                    Console.WriteLine(Loc.T("st.note", n.Id, name, n.Pitch, F(c.Start + n.Start), Loc.N(n.Length), n.Velocity, n.By));
+                    Console.WriteLine(Loc.T("st.note", n.Id, name, n.Pitch, F(c.Start + n.Start), Loc.N(n.Length), n.Velocity, n.By)
+                        + (n.Art != null ? " " + n.Art : "") + (n.Slur ? " slur" : ""));
                 }
             }
         }

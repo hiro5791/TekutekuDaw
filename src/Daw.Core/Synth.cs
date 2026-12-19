@@ -75,10 +75,10 @@ public static class Synth
                 if (!t.IsAudio)
                 {
                     var voice = VoiceFor(t, p.BaseDir);
-                    foreach (var n in t.Placed())
+                    foreach (var n in t.Sounding())
                     {
                         double s0 = tm.Seconds(n.Start);
-                        voice(n.Pitch, tm.Seconds(n.End) - s0, n.Velocity, buf, (int)(s0 * SampleRate), 1f, 1f);
+                        voice(n.Pitch, tm.Seconds(n.Start + n.Length) - s0, n.Velocity, buf, (int)(s0 * SampleRate), 1f, 1f);
                     }
                 }
                 foreach (var c in t.Clips.Where(c => c.IsAudio))

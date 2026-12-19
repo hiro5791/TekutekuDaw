@@ -52,6 +52,7 @@ public partial class MainWindow : Window
 
         Roll.Session = Session;
         Roll.LengthPicked += Roll_LengthPicked;
+        Roll.NoteMenuRequested += ShowNoteMenu;
         Arrange.Session = Session;
         Headers.Session = Session;
         Velocity.Session = Session;
@@ -711,6 +712,50 @@ public partial class MainWindow : Window
     {
         menu.FlowDirection = FlowDirection;
         menu.IsOpen = true;
+    }
+
+    /// <summary>音のメニュー：奏法・スラー・ペダル。</summary>
+    void ShowNoteMenu(PlacedNote n)
+    {
+        var menu = new ContextMenu();
+        void Check(string header, bool on, Action act)
+        {
+            var mi = new MenuItem { Header = header, IsCheckable = true, IsChecked = on };
+            mi.Click += (_, _) => act();
+            menu.Items.Add(mi);
+        }
+        void Style(JsonObject o) { o["op"] = "setNoteStyle"; o["ids"] = new JsonArray(n.Note.Id); Apply(o); }
+        Check(Loc.T("ui.artNone"), n.Note.Art == null, () => Style(new JsonObject { ["art"] = "none" }));
+        foreach (var art in Note.Arts)
+            Check(Loc.T("ui." + art), n.Note.Art == art, () => Style(new JsonObject { ["art"] = art }));
+        menu.Items.Add(new Separator());
+        Check(Loc.T("ui.slur"), n.Note.Slur, () => Style(new JsonObject { ["slur"] = !n.Note.Slur }));
+        menu.Items.Add(new Separator());
+        string tid = n.Track.Id;
+        Item(menu, Loc.T("ui.pedalDown"), () => Apply(new JsonObject { ["op"] = "pedal", ["track"] = tid, ["down"] = n.Start }));
+        if (n.Track.Pedal?.Any(r => r.Start < n.End - 1e-9 && n.End <= r.End + 1e-9) == true)
+            Item(menu, Loc.T("ui.pedalUp"), () => Apply(new JsonObject { ["op"] = "pedal", ["track"] = tid, ["up"] = n.End }));
+        Item(menu, Loc.T("ui.pedalBars"), () => Apply(new JsonObject { ["op"] = "pedal", ["track"] = tid, ["bars"] = true }));
+        if (n.Track.Pedal is { Count: > 0 })
+            Item(menu, Loc.T("ui.pedalClear"), () => Apply(new JsonObject { ["op"] = "pedal", ["track"] = tid, ["clear"] = true }));
+        Open(menu);
+    }
+
+    /// <summary>カーソルのある小節から調を変える（空にすると、その小節の転調を消す）。</summary>
+    void ChangeKeyAtCursor()
+    {
+        var p = Session.Project;
+        var bar = p.BarAt(_cursor).Bar;
+        string current = p.KeyChanges.FirstOrDefault(k => k.Bar == bar)?.Key ?? p.KeyAt(_cursor);
+        string? key = InputDialog.Show(this, Loc.T("menu.keyChange"), Loc.T("ui.keyChangePrompt", bar), current);
+        if (key == null) return;
+        key = key.Trim();
+        if (key.Length == 0)
+        {
+            if (p.KeyChanges.Any(k => k.Bar == bar)) Apply(new JsonObject { ["op"] = "removeKey", ["bar"] = bar });
+            return;
+        }
+        Apply(new JsonObject { ["op"] = "setKey", ["key"] = key, ["bar"] = bar });
     }
 
     void AddMarkerAt(double beat)

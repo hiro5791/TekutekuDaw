@@ -308,8 +308,10 @@ public class Session
                 foreach (var item in arr)
                 {
                     if (item is not JsonObject n) throw Missing("notes");
-                    PlaceNote(t, Pitch.FromNode(n["pitch"]), NeedPos(n, "start"),
+                    var placed = PlaceNote(t, Pitch.FromNode(n["pitch"]), NeedPos(n, "start"),
                         J.Num(n, "length") ?? 1, (int)(J.Num(n, "velocity") ?? 100), by);
+                    if (J.Str(n, "art") is { } art) placed.Art = ArtOf(art);
+                    if (J.Bool(n, "slur") is { } sl) placed.Slur = sl;
                 }
                 return Loc.T("op.addNotes", t.Name, arr.Count);
             }
@@ -328,6 +330,8 @@ public class Session
                 if (o["pitch"] != null) n.Pitch = Pitch.FromNode(o["pitch"]);
                 if (J.Num(o, "length") is { } l) n.Length = l;
                 if (J.Num(o, "velocity") is { } v) n.Velocity = (int)Math.Round(v);
+                if (J.Str(o, "art") is { } art) n.Art = ArtOf(art);
+                if (J.Bool(o, "slur") is { } sl) n.Slur = sl;
                 Validate(n);
                 if (Pos(o, "start") is { } s) MoveNote(t, c, n, s);
                 var (_, c2, _) = p.FindNote(n.Id);
@@ -361,6 +365,65 @@ public class Session
                 }
                 if (changes.Count == 0) throw new DawException(Loc.T("err.noChanges"));
                 return Loc.T("op.updateNotes", t.Name, sel.Count, string.Join(", ", changes));
+            }
+            case "setNoteStyle":
+            {
+                // 奏法・スラーを変える（ids で選ぶ。track があれば from・to・pitch でも選べる）
+                var notes = new List<Note>();
+                if (o["track"] != null) notes.AddRange(Select(p.FindTrack(J.Str(o, "track")), o).Select(x => x.Note));
+                else if (o["ids"] is JsonArray ids) foreach (var id in ids) notes.Add(p.FindNote(id?.ToString()).Note);
+                else throw Missing("ids");
+                if (notes.Count == 0) throw new DawException(Loc.T("err.noMatch"));
+                string? art = J.Str(o, "art");
+                bool? slur = J.Bool(o, "slur");
+                if (art == null && slur == null) throw new DawException(Loc.T("err.noChanges"));
+                string? a = art != null ? ArtOf(art) : null;
+                foreach (var n in notes)
+                {
+                    if (art != null) n.Art = a;
+                    if (slur is bool b) n.Slur = b;
+                }
+                return Loc.T("op.noteStyle", notes.Count);
+            }
+            case "pedal":
+            {
+                // ペダル：down（この位置で踏む。踏んでいる途中なら踏み直す）・up（この位置で離す）・bars（小節ごとに踏む）・clear（すべて外す）
+                var t = p.FindTrack(J.Str(o, "track"));
+                if (t.IsAudio) throw new DawException(Loc.T("err.audioTrack", t.Name));
+                var list = t.Pedal ?? [];
+                double last = t.Placed().Select(n => n.End).DefaultIfEmpty(0).Max();
+                if (J.Bool(o, "clear") == true) list.Clear();
+                else if (J.Bool(o, "bars") == true)
+                {
+                    list.Clear();
+                    foreach (var b in p.Bars(Math.Max(0, last - Eps)))
+                        if (t.Placed().Any(n => n.Start < b.End - Eps && n.End > b.Start + Eps))
+                            list.Add(new PedalRange { Start = b.Start, End = Math.Min(b.End, Math.Max(last, b.Start + Eps)) });
+                }
+                else if (Pos(o, "down") is { } d)
+                {
+                    d = Math.Max(0, d);
+                    if (list.FirstOrDefault(r => r.Start < d - Eps && d < r.End - Eps) is { } inside)
+                    {
+                        list.Add(new PedalRange { Start = d, End = inside.End });
+                        inside.End = d;
+                    }
+                    else if (!list.Any(r => Math.Abs(r.Start - d) < Eps))
+                    {
+                        double next = list.Where(r => r.Start > d + Eps).Select(r => r.Start).DefaultIfEmpty(double.MaxValue).Min();
+                        double end = Math.Min(next, Math.Max(last, p.CeilBar(d + Eps)));
+                        list.Add(new PedalRange { Start = d, End = end });
+                    }
+                }
+                else if (Pos(o, "up") is { } u)
+                {
+                    var r = list.FirstOrDefault(r => r.Start < u - Eps && u <= r.End + Eps) ?? throw new DawException(Loc.T("err.noPedalAt", P(u)));
+                    r.End = u;
+                }
+                else throw Missing("down");
+                list.Sort((a, b) => a.Start.CompareTo(b.Start));
+                t.Pedal = list.Count > 0 ? list : null;
+                return Loc.T("op.pedal", t.Name, list.Count);
             }
             case "setVelocities":
             {
@@ -699,7 +762,8 @@ public class Session
                     }
                     foreach (var n in src)
                     {
-                        PlaceNote(t, n.Pitch, dest + n.Start - from, n.Length, n.Velocity, n.Note.By);
+                        var placed = PlaceNote(t, n.Pitch, dest + n.Start - from, n.Length, n.Velocity, n.Note.By);
+                        placed.Art = n.Note.Art; placed.Slur = n.Note.Slur;
                         count++;
                     }
                 }
@@ -876,8 +940,20 @@ public class Session
             }
             case "setKey":
             {
-                p.Key = Scales.Normalize(J.Str(o, "key") ?? throw Missing("key"));
-                return Loc.T("op.setKey", p.Key);
+                string key = Scales.Normalize(J.Str(o, "key") ?? throw Missing("key"));
+                int bar = (int)(J.Num(o, "bar") ?? 1);
+                if (bar < 1) throw new DawException(Loc.T("err.barRange"));
+                if (bar == 1) { p.Key = key; return Loc.T("op.setKey", p.Key); }
+                p.KeyChanges.RemoveAll(x => x.Bar == bar);
+                p.KeyChanges.Add(new KeyChange { Bar = bar, Key = key });
+                p.KeyChanges.Sort((a, b) => a.Bar.CompareTo(b.Bar));
+                return Loc.T("op.setKeyAt", key, bar);
+            }
+            case "removeKey":
+            {
+                int bar = (int)(J.Num(o, "bar") ?? throw Missing("bar"));
+                if (p.KeyChanges.RemoveAll(x => x.Bar == bar) == 0) throw new DawException(Loc.T("err.noKeyAt", bar));
+                return Loc.T("op.removeKey", bar);
             }
             case "setTitle":
             {
@@ -1245,6 +1321,14 @@ public class Session
         return c;
     }
 
+    /// <summary>奏法の名前を確かめる（"none" や空は奏法なし）。</summary>
+    static string? ArtOf(string art)
+    {
+        art = art.Trim().ToLowerInvariant();
+        if (art is "" or "none") return null;
+        return Note.Arts.Contains(art) ? art : throw new DawException(Loc.T("err.art"));
+    }
+
     Note PlaceNote(Track t, int pitch, double abs, double length, int vel, string by)
     {
         if (t.IsAudio) throw new DawException(Loc.T("err.audioTrack", t.Name));
@@ -1286,7 +1370,7 @@ public class Session
         foreach (var (n, rel, len, ghost) in c.Expand())
         {
             if (!ghost) { n.Start = rel; notes.Add(n); continue; }
-            notes.Add(new Note { Id = Project.NewId("n"), Pitch = n.Pitch, Start = rel, Length = len, Velocity = n.Velocity, By = n.By });
+            notes.Add(new Note { Id = Project.NewId("n"), Pitch = n.Pitch, Start = rel, Length = len, Velocity = n.Velocity, By = n.By, Art = n.Art, Slur = n.Slur });
         }
         c.Notes = [.. notes.OrderBy(n => n.Start).ThenBy(n => n.Pitch)];
         c.Loop = 0;
@@ -1305,7 +1389,7 @@ public class Session
     {
         Id = Project.NewId("c"), Name = c.Name, Start = c.Start, Length = c.Length, Loop = c.Loop,
         Audio = c.Audio, Offset = c.Offset, Gain = c.Gain, FadeIn = c.FadeIn, FadeOut = c.FadeOut,
-        Notes = [.. c.Notes.Select(n => new Note { Id = Project.NewId("n"), Pitch = n.Pitch, Start = n.Start, Length = n.Length, Velocity = n.Velocity, By = n.By })],
+        Notes = [.. c.Notes.Select(n => new Note { Id = Project.NewId("n"), Pitch = n.Pitch, Start = n.Start, Length = n.Length, Velocity = n.Velocity, By = n.By, Art = n.Art, Slur = n.Slur })],
     };
 
     /// <summary>ids、または from・to（と pitch）で音を選ぶ。ループの繰り返しは含めない。</summary>

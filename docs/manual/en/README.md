@@ -104,6 +104,7 @@ The piano roll edits the notes of the selected track on a grid: time runs left t
 | Move it | Drag the note |
 | Change its length | Drag the note's right edge |
 | Delete it | Right-click the note |
+| Add articulation, slur or pedal | Double-click the note (choose from the menu) |
 | Change velocity | Drag the bars in the Velocity strip at the bottom |
 | Line notes up | Click Quantize (snaps to the grid) |
 
@@ -113,6 +114,20 @@ The piano roll edits the notes of the selected track on a grid: time runs left t
 - **+ / −**: zoom in and out horizontally.
 
 Middle C is the row labeled "C4".
+
+### Articulation, slurs and pedal
+
+Double-click a note to open its menu. What you add there changes how the note sounds and is written in the score.
+
+- **Staccato**: play the note short (it sounds for half its length). In the score the note gets a dot; in the piano roll a "•" appears at its right end.
+- **Accent**: play this note harder. The score shows ">".
+- **Tenuto**: hold the note for its full length. The score shows a short line.
+- **No articulation**: removes the articulation.
+- **Slur to the next note**: joins this note smoothly to the next one without a break. Set it on several notes in a row to make one long slur. An arc shows it in the score and in the piano roll.
+- **Press the pedal at this note** / **Release the pedal at the end of this note**: the piano's right pedal. While it is down, notes keep ringing after you let go of the key. Choosing Press again on a later note while the pedal is down re-presses it there.
+- **Pedal every bar**: re-presses the pedal at the start of every bar of the track. **Remove all pedal** takes it off. Both are also in the Track menu.
+
+Pedal ranges show as a gray strip just under the timeline header in the piano roll. The score writes "Ped." where it goes down and "*" where it comes up, below the staff.
 
 ## Drums
 
@@ -170,6 +185,8 @@ Click "Score" (Ctrl+4) to see the song as sheet music.
 - The key signature comes from the Key box and the time signature from the time signature box. Chords are written above the staff and markers in boxes.
 - Notes are written as placed, with values down to thirty-second notes and triplets (sixteenth, eighth, quarter and half-note triplets). Triplets get a "3". Notes that fit no grid exactly, such as notes played in on a keyboard, are moved to the nearest sixteenth. Notes that cross a barline are written with ties.
 - Dynamics (pp, p, mp, mf, f, ff) are worked out bar by bar from how hard the notes are played, and written where they change.
+- Articulations (staccato, accent, tenuto), slurs and pedal marks ("Ped." and "*") are written too. See "Articulation, slurs and pedal" under Piano roll for how to add them.
+- When the key changes partway through (see "Tempo, time signature and key"), the new key signature is written at that bar.
 - A note outside the key is spelled to match the chord when it belongs to the chord (G# under an E chord); otherwise it is a sharp when the next note goes up and a flat when it goes down.
 - Click the score to move the cursor there; Space plays from that point. While playing, a red line moves across the score.
 - You cannot write notes on the score. Place them in the piano roll.
@@ -228,7 +245,11 @@ The purple strip in the timeline header is the chord track. Writing the song's c
 
 ## Tempo, time signature and key
 
-Type into Tempo, Time sig or Key on the top row and press Enter. To change the tempo or time signature partway through a song, ask Claude or use a command (`daw tempo 120 --at 9:1`, `daw time-sig 3/4 --bar 17`). Changes are shown in the timeline header as "♩=120" or "3/4".
+Type into Tempo, Time sig or Key on the top row and press Enter.
+
+To change key partway through a song, put the cursor on the bar where it changes and choose Edit > Change key from the cursor's bar…, then type the new key. The key changes from that bar on, for the key notes shown in the piano roll and for the key signature in the score. The timeline header shows the change as "Key: G". To remove it, do the same at that bar, leave the box empty and press OK.
+
+To change the tempo or time signature partway through a song, ask Claude or use a command (`daw tempo 120 --at 9:1`, `daw time-sig 3/4 --bar 17`). Changes are shown in the timeline header as "♩=120" or "3/4".
 
 ## Markers
 
@@ -246,7 +267,7 @@ Exports go to the project's Exports folder unless you choose another place.
 - **Export WAV** (Ctrl+E): an audio file you can use in other apps or in videos.
 - **Export MP3**: a smaller audio file, handy for email or a blog (it uses the MP3 encoder built into Windows).
 - **Export each track as WAV**: one WAV per track, in a "song name stems" folder inside Exports. Every file starts at the top of the song and has the same length, so lining them up in another app gives you the original song. Muted tracks are skipped.
-- **Export score (MusicXML)**: a score file for notation apps, with notes, rests, ties, triplets, dynamics, key and time signatures, chords, markers, tempo, grand staves, two voices and drum parts (see the Score section).
+- **Export score (MusicXML)**: a score file for notation apps, with notes, rests, ties, triplets, dynamics, articulations, slurs, pedal, key signatures (including key changes), time signatures, chords, markers, tempo, grand staves, two voices and drum parts (see the Score section).
 - **Print score** (Ctrl+P): prints the score. Choose "Microsoft Print to PDF" to get a PDF.
 - **Export MIDI**: note data that other music apps (such as Waveform Free) can open. It includes the tempo, time signatures, markers and each track's notes. Drums are written with the standard MIDI drum numbers.
 
@@ -332,6 +353,9 @@ Common ones (`.\daw.exe` is shortened to `daw` here):
 | `daw import-audio --file voice.wav --at 5:1` | Place an audio file |
 | `daw export wav song.wav` | Export a WAV file |
 | `daw export mp3 song.mp3` / `daw export stems folder` | Export MP3 / export each track |
+| `daw key G --bar 17` | Change key to G from bar 17 (`daw remove-key --bar 17` removes it) |
+| `daw note-style --track Melody --ids n5,n6 --art staccato` | Add an articulation (`--slur on` for a slur) |
+| `daw pedal --track Piano --bars` | Pedal every bar (`--down 5:1`, `--up 6:1`, `--clear`) |
 | `daw export musicxml song.musicxml` / `daw export score score.png` | Export the score as MusicXML / as an image |
 | `daw import-midi song.mid --at 1:1` | Import a MIDI file |
 

@@ -45,6 +45,8 @@ public static class Theme
     public static readonly Pen BeatLine = P("#E1E5EA"), SubLine = P("#F0F2F5"), BarLine = P("#9AA3AF"), OctaveLine = P("#C9CFD8");
     public static readonly Pen NoteEdge = P("#1F2937", 0.8), HeaderEdge = P("#C9CFD8"), ChordEdge = P("#A78BFA"), MarkerEdge = P("#D97706");
     public static readonly Pen KeyEdge = P("#B8C0CC");
+    public static readonly Pen SlurPen = P("#111827", 1.4);
+    public static readonly Brush PedalFill = B("#94A3B8");
     public static readonly Pen ClipStart = P("#3B82F6", 1.5), SelectedEdge = P("#111827", 2.5), Dash;
     static readonly Brush[] Palette = [B("#3B82F6"), B("#F97316"), B("#10B981"), B("#A855F7"), B("#EF4444"), B("#EAB308"), B("#06B6D4"), B("#EC4899")];
 
@@ -147,6 +149,15 @@ public static class TimelinePainter
             double tx = labelEnd.TryGetValue(t.Beat, out double e) ? e + 8 : L.X(t.Beat) + 3;
             dc.DrawText(Theme.Ft("♩=" + Loc.N(t.Bpm), 10, Theme.TextSub), new Point(tx, y + 3));
         }
+        foreach (var k in p.KeyChanges)
+        {
+            double kb;
+            try { kb = p.BarStart(k.Bar); } catch (DawException) { continue; }
+            if (kb > L.Beats) continue;
+            double kx = labelEnd.TryGetValue(kb, out double e2) ? e2 + 8 : L.X(kb) + 3;
+            if (p.Tempos.Any(t => Math.Abs(t.Beat - kb) < 1e-9)) kx += 48;
+            dc.DrawText(Theme.Ft(Loc.T("ui.keyAt", k.Key), 10, Theme.Text, true), new Point(kx, y + 3));
+        }
         foreach (var m in p.Markers)
         {
             var ft = Theme.Ft(m.Name, 11, Theme.Text, true);
@@ -218,19 +229,28 @@ public static class PianoRollPainter
     {
         double gridW = L.Beats * L.PxPerBeat, top = L.TopH, bottom = L.Height;
         dc.DrawRectangle(Theme.White, null, new Rect(L.LeftW, 0, gridW, L.Height));
-        bool[]? scale = null;
-        int root = -1;
-        if (showScale && !L.Drum)
-            try { scale = Scales.Members(p.Key); root = Scales.Parse(p.Key).Root; } catch (DawException) { }
-
+        // 調の音の色分けは、転調があれば調の区間ごとに
+        foreach (var (segS, segE, key) in p.KeySegments(L.Beats))
+        {
+            bool[]? scale = null;
+            int root = -1;
+            if (showScale && !L.Drum)
+                try { scale = Scales.Members(key); root = Scales.Parse(key).Root; } catch (DawException) { }
+            double x0 = L.X(segS), w = (segE - segS) * L.PxPerBeat;
+            for (int i = 0; i < L.Rows.Length; i++)
+            {
+                int pitch = L.Rows[i];
+                double y = top + i * L.RowH;
+                Brush? bg = L.Drum ? (i % 2 == 1 ? Theme.RowShade : null)
+                    : scale != null ? (pitch % 12 == root ? Theme.RootRow : scale[pitch % 12] ? null : Theme.OutOfScale)
+                    : Pitch.IsBlack(pitch) ? Theme.RowShade : null;
+                if (bg != null) dc.DrawRectangle(bg, null, new Rect(x0, y, w, L.RowH));
+            }
+        }
         for (int i = 0; i < L.Rows.Length; i++)
         {
             int pitch = L.Rows[i];
             double y = top + i * L.RowH;
-            Brush? bg = L.Drum ? (i % 2 == 1 ? Theme.RowShade : null)
-                : scale != null ? (pitch % 12 == root ? Theme.RootRow : scale[pitch % 12] ? null : Theme.OutOfScale)
-                : Pitch.IsBlack(pitch) ? Theme.RowShade : null;
-            if (bg != null) dc.DrawRectangle(bg, null, new Rect(L.LeftW, y, gridW, L.RowH));
             if (!L.Drum && pitch % 12 == 0) dc.DrawLine(Theme.OctaveLine, new Point(L.LeftW, y + L.RowH), new Point(L.LeftW + gridW, y + L.RowH));
         }
         if (sel != null)
@@ -249,10 +269,24 @@ public static class PianoRollPainter
             var t = p.Tracks[ti];
             if (sel == null) { var br = Theme.TrackBrush(ti); DrawNotes(dc, t, L, _ => br, true); }
             else if (t == sel)
+            {
                 DrawNotes(dc, t, L, n => n.Note.By == "claude" ? (n.Ghost ? Theme.ClaudeGhost : Theme.ClaudeNote) : (n.Ghost ? Theme.UserGhost : Theme.UserNote), !L.Drum);
+                if (!L.Drum) DrawStyles(dc, t, L);
+            }
         }
 
         TimelinePainter.DrawHeader(dc, p, L, selChordId);
+        if (sel?.Pedal is { Count: > 0 } ped && !L.Drum)
+        {
+            // ペダル：時間の帯のすぐ下に、踏んでいる区間を細い帯で
+            double py = L.StickyTop + L.TopH + 1;
+            foreach (var r in ped)
+            {
+                var rr = new Rect(L.X(r.Start) + 1, py, Math.Max(2, (r.End - r.Start) * L.PxPerBeat - 2), 5);
+                dc.DrawRectangle(Theme.PedalFill, null, rr);
+                if (rr.Width >= 30) dc.DrawText(Theme.Ft("Ped.", 9, Theme.TextSub), new Point(rr.X + 2, py + 5));
+            }
+        }
         if (L.LeftW > 0)
         {
             double sticky = L.StickyTop;
@@ -271,6 +305,38 @@ public static class PianoRollPainter
             dc.DrawRoundedRectangle(brush(n), n.Ghost ? null : Theme.NoteEdge, r, 2, 2);
             if (label && r.Width >= 26 && L.RowH >= 12)
                 dc.DrawText(Theme.Ft(Pitch.Name(n.Pitch), 9.5, Theme.TextLight), new Point(r.X + 3, r.Y));
+        }
+    }
+
+    /// <summary>奏法の印（音の右端）とスラー（次の音への弧）。</summary>
+    static void DrawStyles(DrawingContext dc, Track t, RollLayout L)
+    {
+        var list = t.Placed().OrderBy(n => n.Start).ToList();
+        foreach (var n in list)
+        {
+            if (L.RowOf(n.Pitch) < 0) continue;
+            double x = L.X(n.End), y = L.Y(n.Pitch);
+            if (n.Note.Art is { } art)
+            {
+                string mark = art switch { "staccato" => "•", "accent" => ">", _ => "–" };
+                var ft = Theme.Ft(mark, 10, Theme.Text, true);
+                dc.DrawText(ft, new Point(x - ft.Width - 3, y + (L.RowH - ft.Height) / 2));
+            }
+            // スラーの行き先：次に鳴らし始める音のうち、高さのいちばん近い音
+            var nextStart = list.Where(m => m.Start > n.Start + 1e-9).Select(m => m.Start).DefaultIfEmpty(-1).Min();
+            if (n.Note.Slur && nextStart >= 0 && list.Where(m => Math.Abs(m.Start - nextStart) < 1e-9).OrderBy(m => Math.Abs(m.Pitch - n.Pitch)).First() is var nx && L.RowOf(nx.Pitch) >= 0)
+            {
+                var a = new Point(L.X(n.Start) + Math.Min(8, n.Length * L.PxPerBeat / 2), y);
+                var b = new Point(L.X(nx.Start) + Math.Min(8, nx.Length * L.PxPerBeat / 2), L.Y(nx.Pitch));
+                double lift = Math.Clamp(Math.Abs(b.X - a.X) * 0.25, 6, 22);
+                var g = new StreamGeometry();
+                using (var c = g.Open())
+                {
+                    c.BeginFigure(a, false, false);
+                    c.BezierTo(new Point(a.X + (b.X - a.X) / 3, Math.Min(a.Y, b.Y) - lift), new Point(a.X + 2 * (b.X - a.X) / 3, Math.Min(a.Y, b.Y) - lift), b, true, false);
+                }
+                dc.DrawGeometry(null, Theme.SlurPen, g);
+            }
         }
     }
 

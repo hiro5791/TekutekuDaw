@@ -85,17 +85,24 @@ public static class MidiWriter
             }
             // (時刻, 0=オフ 1=オン, 高さ, 強さ)。同じ時刻ではオフを先に出す
             var ev = new List<(int tick, int on, int pitch, int vel)>();
-            foreach (var n in t.Placed())
+            foreach (var n in t.Sounding(pedal: false))
             {
-                int s = Tick(n.Start), e = Math.Max(s + 1, Tick(n.End));
+                int s = Tick(n.Start), e = Math.Max(s + 1, Tick(n.Start + n.Length));
                 ev.Add((s, 1, n.Pitch, n.Velocity));
                 ev.Add((e, 0, n.Pitch, 0));
+            }
+            // ペダルはコントロールチェンジ64（踏む 127・離す 0）。on=-1 で表し、同じ時刻では音より先に離す
+            foreach (var r in t.Pedal ?? [])
+            {
+                ev.Add((Tick(r.Start), 2, 64, 127));
+                ev.Add((Tick(r.End), -1, 64, 0));
             }
             int last = 0;
             foreach (var (tick, on, pitch, vel) in ev.OrderBy(x => x.tick).ThenBy(x => x.on))
             {
                 VarLen(ms, tick - last); last = tick;
-                ms.WriteByte((byte)((on == 1 ? 0x90 : 0x80) | ch)); ms.WriteByte((byte)pitch); ms.WriteByte((byte)vel);
+                byte status = (byte)((on is -1 or 2 ? 0xB0 : on == 1 ? 0x90 : 0x80) | ch);
+                ms.WriteByte(status); ms.WriteByte((byte)pitch); ms.WriteByte((byte)vel);
             }
             Meta(ms, 0, 0x2F, []);
             chunks.Add(ms.ToArray());

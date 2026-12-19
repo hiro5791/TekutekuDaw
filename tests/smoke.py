@@ -247,6 +247,35 @@ check("楽譜：大譜表と2声部でも長さがそろう", not measure_errors
 png = TMP / "score.png"
 daw("export", "score", png)
 check("楽譜：画像を書き出せる", png.exists() and png.stat().st_size > 1000)
+# 奏法・スラー・ペダル・転調
+daw("add-track", "--name", "a", "--instrument", "piano")
+daw("add-notes", "--track", "a", "--melody", "C4/1 D4/1 E4/1 F4/1 G4/2 F#4/2")
+ids = {n["pitch"]: n["id"] for c in track(state(), "a")["clips"] for n in c["notes"]}
+daw("note-style", "--track", "a", "--ids", ids[60], "--art", "staccato")
+daw("note-style", "--track", "a", "--ids", ids[62], "--art", "accent")
+daw("note-style", "--track", "a", "--ids", ids[64], "--art", "tenuto")
+daw("note-style", "--track", "a", "--ids", f"{ids[64]},{ids[65]}", "--slur", "on")
+check("奏法：名前の違う奏法は断る", daw("note-style", "--track", "a", "--ids", ids[60], "--art", "x", ok=False).returncode != 0)
+daw("key", "G", "--bar", 2)
+daw("pedal", "--track", "a", "--bars")
+daw("pedal", "--track", "a", "--up", "1:3")
+ta = track(state(), "a")
+check("ペダル：小節ごとに踏み、途中で離せる", [(r["start"], r["end"]) for r in ta["pedal"]] == [(0, 2), (4, 8)], ta["pedal"])
+check("転調：2小節目から G", state()["keyChanges"] == [{"bar": 2, "key": "G"}], state()["keyChanges"])
+daw("export", "musicxml", mx2)
+r4 = ET.parse(mx2).getroot()
+pa = r4.findall("part")[-1]
+arts = [a.tag for a in pa.findall(".//articulations/*")]
+check("楽譜：スタッカート・アクセント・テヌート", sorted(arts) == ["accent", "staccato", "tenuto"], arts)
+check("楽譜：スラーは E4 から G4 まで1本", [x.get("type") for x in pa.findall(".//slur")] == ["start", "stop"], [x.get("type") for x in pa.findall(".//slur")])
+check("楽譜：転調で調号が変わる", [k.text for k in pa.findall(".//key/fifths")] == ["0", "1"], [k.text for k in pa.findall(".//key/fifths")])
+check("楽譜：転調後の F# に臨時記号を付けない", all(n.find("accidental") is None for n in pa.findall(".//note") if n.findtext("pitch/step") == "F"))
+peds = [(x.get("type")) for x in pa.findall(".//pedal")]
+check("楽譜：ペダルの印（踏む・離す）", peds[:2] == ["start", "stop"] and peds.count("start") == 2, peds)
+check("楽譜：奏法・転調・ペダルがあっても長さがそろう", not measure_errors(r4), measure_errors(r4)[:5])
+mid4 = TMP / "art.mid"
+daw("export", "midi", mid4)
+check("MIDI：ペダルはコントロールチェンジ64", b"\xb0\x40\x7f" in mid4.read_bytes() or b"\x40\x7f" in mid4.read_bytes())
 
 # WAV：音の高さとテンポの変化
 daw("new", TMP / "pitch.tkd.json", "--bpm", 60)

@@ -93,6 +93,8 @@ public class PianoRollControl : TimelineControl
     public bool ShowScale = true;
     /// <summary>音に触って、新しく置く音の長さが変わったとき（MainWindow が「音の長さ」の欄を合わせる）</summary>
     public event Action<double>? LengthPicked;
+    /// <summary>音をダブルクリックしたとき（奏法・スラー・ペダルのメニューを出す）</summary>
+    public event Action<PlacedNote>? NoteMenuRequested;
 
     PlacedNote? _drag;
     bool _creating;
@@ -157,6 +159,13 @@ public class PianoRollControl : TimelineControl
             return;
         }
         if (e.ChangedButton != MouseButton.Left) return;
+        if (hit is { } dbl && e.ClickCount == 2 && !Layout.Drum)
+        {
+            _drag = null;
+            ReleaseMouseCapture();
+            NoteMenuRequested?.Invoke(dbl);
+            return;
+        }
         if (hit is { } h)
         {
             if (Layout.Drum)

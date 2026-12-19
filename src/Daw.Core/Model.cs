@@ -21,7 +21,22 @@ public class Note
     public int Velocity { get; set; } = 100;
     /// <summary>置いた人。"user" か "claude"</summary>
     public string By { get; set; } = "user";
+    /// <summary>奏法："staccato"（短く切る）・"accent"（強く）・"tenuto"（長さいっぱいに）。null はなし</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Art { get; set; }
+    /// <summary>次の音までスラーでつなぐ</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Slur { get; set; }
     [JsonIgnore] public double End => Start + Length;
+
+    public static readonly string[] Arts = ["staccato", "accent", "tenuto"];
+}
+
+/// <summary>ペダル（ピアノの右のペダル）を踏んでいる区間（曲の頭からの拍）。</summary>
+public class PedalRange
+{
+    public double Start { get; set; }
+    public double End { get; set; }
 }
 
 /// <summary>トラックの上の区間。音はクリップの中に入る。</summary>
@@ -98,6 +113,36 @@ public class Track
     /// <summary>バスへ送る量（バスの id → 0〜1）。フェーダーのあとから送る</summary>
     public Dictionary<string, double> Sends { get; set; } = [];
 
+    /// <summary>ペダルを踏んでいる区間（踏んでいる間に離した音は、ペダルを離すまで伸びる）</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PedalRange>? Pedal { get; set; }
+
+    /// <summary>
+    /// 実際に鳴らす音（高さ・始まり・長さ・強さ）。奏法・スラー・ペダルを反映する：
+    /// スタッカートは半分の長さ、アクセントは強く、スラーは次の音までつなぎ、ペダルを踏んでいる間に終わる音はペダルを離すまで伸ばす。
+    /// </summary>
+    public IEnumerable<(int Pitch, double Start, double Length, int Velocity)> Sounding(bool pedal = true)
+    {
+        var list = Placed().OrderBy(n => n.Start).ToList();
+        var onsets = list.Select(n => n.Start).Distinct().ToArray();
+        foreach (var n in list)
+        {
+            double end = n.End;
+            int vel = n.Velocity;
+            if (n.Note.Slur)
+            {
+                int i = Array.FindIndex(onsets, x => x > n.Start + 1e-9);
+                if (i >= 0 && onsets[i] > end) end = onsets[i];
+            }
+            if (n.Note.Art == "staccato") end = n.Start + n.Length * 0.5;
+            else if (n.Note.Art == "accent") vel = Math.Min(127, vel + 25);
+            if (pedal && Pedal != null)
+                foreach (var r in Pedal)
+                    if (end >= r.Start - 1e-9 && end < r.End - 1e-9) end = Math.Max(end, r.End);
+            yield return (n.Pitch, n.Start, Math.Max(1e-3, end - n.Start), vel);
+        }
+    }
+
     /// <summary>形式1（クリップの無いころ）の音。読み込むときにクリップへ移す。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Note>? Notes { get; set; }
@@ -148,6 +193,14 @@ public class TimeSigChange
     public int Den { get; set; } = 4;
 }
 
+/// <summary>曲の途中の転調。</summary>
+public class KeyChange
+{
+    /// <summary>この小節（1始まり）から変わる</summary>
+    public int Bar { get; set; }
+    public string Key { get; set; } = "C";
+}
+
 public readonly record struct BarInfo(int Bar, double Start, double Length, int Num, int Den)
 {
     public double End => Start + Length;
@@ -165,6 +218,8 @@ public class Project
     /// <summary>曲の始まりの拍子。途中の変化は TimeSigs</summary>
     public int[] TimeSig { get; set; } = [4, 4];
     public string Key { get; set; } = "C";
+    /// <summary>曲の途中の転調</summary>
+    public List<KeyChange> KeyChanges { get; set; } = [];
     /// <summary>曲のファイルのあるフォルダ（サンプルや SoundFont の相対パスの基準）。保存しない</summary>
     [JsonIgnore] public string? BaseDir { get; set; }
     /// <summary>録音・読み込んだ音声を入れるフォルダ（プロジェクトのフォルダからの相対）。null は古い形（曲名.files）</summary>
@@ -361,6 +416,29 @@ public class Project
             ?? throw new DawException(Loc.T("err.markerNotFound", key));
     }
 
+    /// <summary>この位置の調（転調を反映）。</summary>
+    public string KeyAt(double beat)
+    {
+        int bar = BarAt(beat).Bar;
+        return KeyChanges.Where(k => k.Bar <= bar).OrderBy(k => k.Bar).LastOrDefault()?.Key ?? Key;
+    }
+
+    /// <summary>調の区間（始まり・終わりの拍、調）。</summary>
+    public List<(double Start, double End, string Key)> KeySegments(double until)
+    {
+        var r = new List<(double, double, string)>();
+        double s = 0; string k = Key;
+        foreach (var c in KeyChanges.OrderBy(c => c.Bar))
+        {
+            double b = BarStart(c.Bar);
+            if (b > s + Eps) r.Add((s, Math.Min(b, until), k));
+            s = b; k = c.Key;
+            if (s >= until) break;
+        }
+        if (s < until) r.Add((s, until, k));
+        return r;
+    }
+
     public ChordEvent? ChordAt(double beat) => Chords.FirstOrDefault(c => beat >= c.Start - Eps && beat < c.End - Eps);
 
     /// <summary>古い形式を今の形式に直す。</summary>
@@ -376,7 +454,7 @@ public class Project
             }
             t.Notes = null;
         }
-        Markers ??= []; Chords ??= []; Tempos ??= []; TimeSigs ??= [];
+        Markers ??= []; Chords ??= []; Tempos ??= []; TimeSigs ??= []; KeyChanges ??= [];
         Buses ??= []; Master ??= new(); Master.Effects ??= []; Automations ??= [];
         foreach (var t in Tracks) { t.Effects ??= []; t.Sends ??= []; }
         foreach (var b in Buses) b.Effects ??= [];

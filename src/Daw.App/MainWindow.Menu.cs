@@ -68,6 +68,7 @@ public partial class MainWindow
         Sep(edit);
         Add(edit, "ui.quantize", () => Quantize_Click(this, new RoutedEventArgs()));
         Add(edit, "ui.chordsToTrack", () => ChordsToTrack_Click(this, new RoutedEventArgs()));
+        Add(edit, "menu.keyChange", ChangeKeyAtCursor);
 
         var track = Top("menu.track");
         Add(track, "ui.addInstrumentTrack", () => AddTrackOp(new JsonObject { ["op"] = "addTrack" }), "Ctrl+T");
@@ -76,6 +77,8 @@ public partial class MainWindow
         var sel = SelectedTrack;
         Add(track, "menu.soundEdit", () => SoundBtn_Click(this, new RoutedEventArgs()), enabled: sel != null && !sel.IsAudio && sel.Instrument != "drums");
         Add(track, "ui.automation", () => { if (SelectedTrack is { } t) EditAutomation(t.Id); }, enabled: sel != null);
+        Add(track, "ui.pedalBars", () => { if (SelectedTrack is { } t) Apply(new JsonObject { ["op"] = "pedal", ["track"] = t.Id, ["bars"] = true }); }, enabled: sel != null && !sel.IsAudio && !sel.IsDrums);
+        Add(track, "ui.pedalClear", () => { if (SelectedTrack is { } t) Apply(new JsonObject { ["op"] = "pedal", ["track"] = t.Id, ["clear"] = true }); }, enabled: sel?.Pedal is { Count: > 0 });
         Add(track, "menu.renameTrack", () => { if (SelectedTrack is { } t) RenameTrack(t); }, enabled: sel != null);
         Add(track, "ui.deleteTrack", () => { if (SelectedTrack is { } t) DeleteTrack(t); }, enabled: sel != null);
 
