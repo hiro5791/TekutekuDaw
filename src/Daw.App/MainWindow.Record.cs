@@ -43,13 +43,36 @@ public partial class MainWindow
     {
         RecBtn.Content = Loc.T("ui.record");
         RecBtn.ToolTip = Loc.T("ui.recordTip");
+        LoopBtn.Content = Loc.T("ui.loop");
+        LoopBtn.ToolTip = Loc.T("ui.loopTip");
         MetroBtn.Content = Loc.T("ui.metronome");
         MetroBtn.ToolTip = Loc.T("ui.metronomeTip");
         KeysBtn.Content = Loc.T("ui.keys");
         KeysBtn.ToolTip = Loc.T("ui.keysTip");
     }
 
-    PlayOptions PlayOpts(bool rec) => new(_settings.Metronome, rec ? _settings.CountIn : 0, rec);
+    PlayOptions PlayOpts(bool rec) => rec || !_loopOn
+        ? new(_settings.Metronome, rec ? _settings.CountIn : 0, rec)
+        : new(_settings.Metronome, 0, false, _loopStart, _loopEnd);
+
+    // ---- ループ再生（同じ所をくり返し再生する） ----
+    bool _loopOn;
+    double _loopStart, _loopEnd;
+
+    void Loop_Click(object sender, RoutedEventArgs e) => SetLoop(LoopBtn.IsChecked == true);
+
+    /// <summary>ループのオン・オフ。範囲が無ければ、カーソルの小節から4小節にする。再生中ならすぐ効く。</summary>
+    void SetLoop(bool on, double? start = null, double? end = null)
+    {
+        var p = Session.Project;
+        if (start is { } s0 && end is { } e0) { _loopStart = s0; _loopEnd = e0; }
+        else if (on && _loopEnd <= _loopStart) { _loopStart = p.FloorBar(_cursor); _loopEnd = p.AddBars(_loopStart, 4); }
+        _loopOn = on;
+        LoopBtn.IsChecked = on;
+        foreach (var c in new TimelineControl[] { Roll, Arrange }) { c.LoopOn = on; c.LoopStart = _loopStart; c.LoopEnd = _loopEnd; c.InvalidateVisual(); }
+        if (on) StatusText.Text = Loc.T("msg.loopOn", p.FormatPos(_loopStart), p.FormatPos(_loopEnd));
+        if (_player.IsPlaying && !IsRecording) Play(_player.PositionBeat);
+    }
 
     // ---- 弾く（MIDI キーボードと PC のキーボード） ----
 

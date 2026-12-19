@@ -10,6 +10,7 @@ Tekuteku DAW is a music-making app for Windows. You can place notes on screen to
 - [Drums](#drums)
 - [Chord track and accompaniment](#chord-track-and-accompaniment)
 - [Tempo, time signature and key](#tempo-time-signature-and-key)
+- [Loop playback](#loop-playback)
 - [Markers](#markers)
 - [Export](#export)
 - [Making music with Claude](#making-music-with-claude)
@@ -263,6 +264,15 @@ Edit > Delete bars from the cursor's bar… does the opposite: it deletes that m
 
 To change the tempo or time signature partway through a song, ask Claude or use a command (`daw tempo 120 --at 9:1`, `daw time-sig 3/4 --bar 17`). Changes are shown in the timeline header as "♩=120" or "3/4".
 
+## Loop playback
+
+To listen to the same part again and again while you fix it, use loop playback.
+
+- Drag sideways along the top band (where the bar numbers are) in the Arrange view or the piano roll. The bars you drag over become the loop range, an orange line appears in the band, and looping turns on.
+- The Loop button on the top row, or the L key, turns looping on and off. Turning it on without a range uses four bars from the cursor's bar.
+- With looping on, playback goes back to the start of the range when it reaches the end, until you stop it. If the cursor is outside the range, playback starts at the start of the range.
+- It is also in the Playback menu.
+
 ## Markers
 
 Double-click the top band of the timeline header to put a marker (a label such as "Verse" or "Chorus") on that bar. Right-click a marker to rename it, move it to the cursor or delete it. A single click on the header moves the cursor (the green line) there, and Space starts playback from it.
@@ -327,6 +337,7 @@ claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\da
 | Up/Down / Shift+Up/Down / Left/Right | In the piano roll: move selected notes a semitone / an octave / one grid step |
 | Esc | In the piano roll: deselect |
 | R | Start or stop recording |
+| L | Turn loop playback on or off |
 | A–K, W–U, Z, X | Play notes while "⌨ Keys" is on |
 
 ## Language

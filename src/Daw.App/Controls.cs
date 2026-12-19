@@ -23,8 +23,64 @@ public abstract class TimelineControl : FrameworkElement
     public event Action<double, ChordEvent?>? ChordEditRequested;
     public event Action<ChordEvent>? ChordMenuRequested;
     public event Action<string>? Error;
+    /// <summary>上の帯をドラッグして、ループの範囲を決めたとき（小節の頭から小節の頭まで）</summary>
+    public event Action<double, double>? LoopRequested;
+    /// <summary>ループの範囲（拍）と、ループがオンか</summary>
+    public double LoopStart, LoopEnd;
+    public bool LoopOn;
+
+    static readonly Brush LoopFill = Fz(new SolidColorBrush(Color.FromArgb(0x70, 0xF5, 0x9E, 0x0B)));
+    static readonly Brush LoopFillOff = Fz(new SolidColorBrush(Color.FromArgb(0x38, 0x9C, 0xA3, 0xAF)));
+    static readonly Brush LoopShade = Fz(new SolidColorBrush(Color.FromArgb(0x14, 0xF5, 0x9E, 0x0B)));
+    static Brush Fz(Brush b) { b.Freeze(); return b; }
+    double? _rulerFrom;
+    Point _rulerPt;
+    bool _rulerMoved;
 
     protected Project? P => Session?.Project;
+
+    /// <summary>ループの範囲を、上の帯（オンなら下の方眼にも薄く）に描く。</summary>
+    protected void DrawLoop(DrawingContext dc, double height)
+    {
+        double a = LoopStart, b = LoopEnd;
+        if (_rulerFrom is { } f && _rulerMoved && P is { } p) (a, b) = RulerRange(p, f);
+        else if (b <= a) return;
+        var L = TL;
+        double x = L.X(a), w = (b - a) * L.PxPerBeat;
+        if (LoopOn || _rulerMoved) dc.DrawRectangle(LoopShade, null, new Rect(x, L.StickyTop + L.TopH, w, Math.Max(0, height - L.StickyTop - L.TopH)));
+        dc.DrawRectangle(LoopOn || _rulerMoved ? LoopFill : LoopFillOff, null, new Rect(x, L.StickyTop + L.RulerH - 7, w, 6));
+    }
+
+    (double, double) RulerRange(Project p, double from)
+    {
+        double to = Math.Max(0, TL.BeatAt(Mouse.GetPosition(this).X));
+        double a = Math.Min(from, to), b = Math.Max(from, to);
+        double s = p.FloorBar(a), e = p.CeilBar(b);
+        if (e <= s + 1e-9) e = p.CeilBar(s + 1e-6);
+        return (s, e);
+    }
+
+    /// <summary>上の帯でドラッグ中なら処理して true。</summary>
+    protected bool HeaderMove(MouseEventArgs e)
+    {
+        if (_rulerFrom == null) return false;
+        if (!_rulerMoved && Math.Abs(e.GetPosition(this).X - _rulerPt.X) < 5) return true;
+        _rulerMoved = true;
+        InvalidateVisual();
+        return true;
+    }
+
+    protected bool HeaderUp(MouseButtonEventArgs e)
+    {
+        if (_rulerFrom is not { } f || e.ChangedButton != MouseButton.Left) return false;
+        _rulerFrom = null;
+        ReleaseMouseCapture();
+        if (_rulerMoved && P is { } p) { var (a, b) = RulerRange(p, f); LoopRequested?.Invoke(a, b); }
+        else CursorRequested?.Invoke(Math.Round(f));
+        _rulerMoved = false;
+        InvalidateVisual();
+        return true;
+    }
 
     protected string? Apply(JsonObject op)
     {
@@ -47,7 +103,13 @@ public abstract class TimelineControl : FrameworkElement
             else if (e.ChangedButton == MouseButton.Left)
             {
                 if (e.ClickCount == 2 && m == null) MarkerAddRequested?.Invoke(Math.Floor(beat));
-                else CursorRequested?.Invoke(m?.Start ?? Math.Round(beat));
+                else if (m != null) CursorRequested?.Invoke(m.Start);
+                else
+                {
+                    // 離したときにカーソルを動かす。横へドラッグすると、ループの範囲を決める
+                    _rulerFrom = beat; _rulerPt = pt; _rulerMoved = false;
+                    CaptureMouse();
+                }
             }
             e.Handled = true;
             return true;
@@ -165,6 +227,7 @@ public class PianoRollControl : TimelineControl
             }
         }
         if (_band) dc.DrawRectangle(BandFill, BandPen, new Rect(_bandA, _bandB));
+        DrawLoop(dc, Layout.Height);
     }
 
     PlacedNote? Hit(Point pt)
@@ -261,6 +324,7 @@ public class PianoRollControl : TimelineControl
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (HeaderMove(e)) return;
         var pt = e.GetPosition(this);
         if (_band) { _bandB = pt; InvalidateVisual(); return; }
         if (_creating)
@@ -292,6 +356,7 @@ public class PianoRollControl : TimelineControl
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
+        if (HeaderUp(e)) return;
         if (e.ChangedButton == MouseButton.Left && _band)
         {
             _band = false;
@@ -462,6 +527,7 @@ public class ArrangeControl : TimelineControl
         if (_drag != null && _moved)
             preview = new Rect(Layout.X(_newStart) + 1, Layout.Y(_newTrack) + 3, Math.Max(4, _newLen * Layout.PxPerBeat - 2), Layout.TrackH - 6);
         ArrangePainter.Draw(dc, P, Layout, SelClipId, preview);
+        DrawLoop(dc, Layout.Height);
     }
 
     (Track Track, int Index, Clip Clip)? Hit(Point pt)
@@ -527,6 +593,7 @@ public class ArrangeControl : TimelineControl
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (HeaderMove(e)) return;
         var pt = e.GetPosition(this);
         if (_drag == null)
         {
@@ -548,6 +615,7 @@ public class ArrangeControl : TimelineControl
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
+        if (HeaderUp(e)) return;
         if (e.ChangedButton != MouseButton.Left || _drag == null) return;
         var c = _drag;
         _drag = null;

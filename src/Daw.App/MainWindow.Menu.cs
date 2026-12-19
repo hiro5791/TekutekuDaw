@@ -90,6 +90,11 @@ public partial class MainWindow
         Add(track, "menu.renameTrack", () => { if (SelectedTrack is { } t) RenameTrack(t); }, enabled: sel != null);
         Add(track, "ui.deleteTrack", () => { if (SelectedTrack is { } t) DeleteTrack(t); }, enabled: sel != null);
 
+        var play = Top("menu.play");
+        Add(play, "ui.play", () => { if (!_player.IsPlaying) Play(); }, "Space");
+        Add(play, "ui.stop", StopPlayback);
+        Add(play, "ui.loopTip", () => SetLoop(!_loopOn), "L", check: _loopOn);
+
         var rec = Top("menu.record");
         Add(rec, "menu.recordStart", () => Rec_Click(this, new RoutedEventArgs()), "R");
         Add(rec, "ui.metronomeTip", () => SetMetronome(!_settings.Metronome), check: _settings.Metronome);

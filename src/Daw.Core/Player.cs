@@ -14,6 +14,10 @@ class BufferSource(float[] initial) : ISampleProvider
     public (int Frame, bool Accent)[] Clicks = [];
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(Synth.SampleRate, 2);
     public int Frame { get => Volatile.Read(ref _pos) / 2; set => _pos = Math.Max(0, value * 2); }
+    /// <summary>ループ再生：LoopEnd のフレームまで来たら LoopStart へ戻る（LoopEnd が 0 ならループしない）</summary>
+    public int LoopStart, LoopEnd;
+    /// <summary>一度でもループの頭へ戻ったか</summary>
+    public volatile bool Wrapped;
 
     static readonly float[] Hi = Click(1760), Lo = Click(1175);
     static float[] Click(double f)
@@ -24,6 +28,24 @@ class BufferSource(float[] initial) : ISampleProvider
     }
 
     public int Read(float[] buffer, int offset, int count)
+    {
+        if (LoopEnd <= LoopStart || _pos >= LoopEnd * 2) return ReadPart(buffer, offset, count);
+        // ループの終わりで頭へ戻りながら読む
+        int done = 0;
+        while (done < count)
+        {
+            int part = Math.Min(count - done, LoopEnd * 2 - _pos);
+            int n = ReadPart(buffer, offset + done, part);
+            // 曲の終わりよりループの終わりが後ろなら、そこまでは無音
+            for (int i = n; i < part; i++) buffer[offset + done + i] = 0;
+            _pos += part - n;
+            done += part;
+            if (_pos >= LoopEnd * 2) { _pos = LoopStart * 2; Wrapped = true; }
+        }
+        return count;
+    }
+
+    int ReadPart(float[] buffer, int offset, int count)
     {
         var data = this.data;
         int n = Math.Min(count, data.Length - _pos);
@@ -50,7 +72,7 @@ class BufferSource(float[] initial) : ISampleProvider
 }
 
 /// <summary>再生のしかた。</summary>
-public record PlayOptions(bool Metronome = false, int CountInBars = 0, bool Endless = false);
+public record PlayOptions(bool Metronome = false, int CountInBars = 0, bool Endless = false, double LoopStart = 0, double LoopEnd = 0);
 
 /// <summary>PC のスピーカーから鳴らす。</summary>
 public class Player : IDisposable
@@ -76,7 +98,18 @@ public class Player : IDisposable
     public bool InCountIn => _src != null && _src.Frame / (double)Synth.SampleRate - OutputLatency < _countSec;
 
     /// <summary>いま聞こえている曲の中の時刻（秒）。</summary>
-    public double PositionSec => _src == null ? 0 : Math.Max(_fromSec, _src.Frame / (double)Synth.SampleRate - OutputLatency - _countSec + _fromSec);
+    public double PositionSec
+    {
+        get
+        {
+            if (_src == null) return 0;
+            double raw = (_src.Frame - _src.LoopStart) / (double)Synth.SampleRate - OutputLatency;
+            // ループで頭へ戻った直後は、まだ前の周回の終わりが鳴っている
+            if (_src.Wrapped && _src.LoopEnd > _src.LoopStart && raw < 0) raw += (_src.LoopEnd - _src.LoopStart) / (double)Synth.SampleRate;
+            double sec = raw + _src.LoopStart / (double)Synth.SampleRate - _countSec + _fromSec;
+            return _src.Wrapped ? sec : Math.Max(_fromSec, sec);
+        }
+    }
 
     /// <summary>いま鳴っている位置（拍）。出力の遅れぶんを引いた、おおよその値。</summary>
     public double PositionBeat => _src == null || _tempo == null ? 0 : _tempo.Beat(PositionSec);
@@ -134,6 +167,14 @@ public class Player : IDisposable
         _countSec = opt.CountInBars * bar.Length * beatSec;
         var buf = Compose(r.Buffer);
         _src = new BufferSource(buf) { Endless = opt.Endless, Clicks = Clicks(p, fromBeat, opt, bar, beatSec) };
+        if (opt.LoopEnd > opt.LoopStart && opt.LoopStart >= fromBeat - 1e-9)
+        {
+            // ループの頭・終わりをバッファのフレームにする（バッファの頭はカウントの頭、その後ろが fromBeat から）
+            int sr = Synth.SampleRate, cf = (int)(_countSec * sr), ff = (int)(_fromSec * sr);
+            _src.LoopStart = cf + (int)(_tempo.Seconds(opt.LoopStart) * sr) - ff;
+            _src.LoopEnd = cf + (int)(_tempo.Seconds(opt.LoopEnd) * sr) - ff;
+        }
+        DurationSec = buf.Length / 2.0 / Synth.SampleRate;
         DurationSec = buf.Length / 2.0 / Synth.SampleRate;
         var o = new WaveOutEvent { DesiredLatency = (int)(OutputLatency * 1000) };
         o.PlaybackStopped += (_, e) => { if (e.Exception != null) LastError = e.Exception.Message; Stopped?.Invoke(); };

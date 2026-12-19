@@ -53,6 +53,8 @@ public partial class MainWindow : Window
         Roll.Session = Session;
         Roll.LengthPicked += Roll_LengthPicked;
         Roll.NoteMenuRequested += ShowNoteMenu;
+        Roll.LoopRequested += (a, b) => SetLoop(true, a, b);
+        Arrange.LoopRequested += (a, b) => SetLoop(true, a, b);
         Arrange.Session = Session;
         Headers.Session = Session;
         Velocity.Session = Session;
@@ -313,7 +315,10 @@ public partial class MainWindow : Window
     public double Play(double? fromBeat = null)
     {
         if (IsRecording) return 0;
-        _player.Play(Session.Project, fromBeat ?? _cursor, PlayOpts(false));
+        double from = fromBeat ?? _cursor;
+        // ループがオンなら、範囲の外からは範囲の頭から鳴らす（範囲の中なら、その位置から）
+        if (_loopOn && (from < _loopStart - 1e-9 || from >= _loopEnd - 1e-9)) from = _loopStart;
+        _player.Play(Session.Project, from, PlayOpts(false));
         if (_player.Warnings.Count > 0) StatusText.Text = Loc.T("msg.renderWarn", string.Join(" / ", _player.Warnings));
         RollPlayhead.Visibility = Visibility.Visible;
         ArrPlayhead.Visibility = Visibility.Visible;
@@ -1048,6 +1053,7 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Space) { if (_player.IsPlaying || IsRecording) StopPlayback(); else Play(); e.Handled = true; }
         else if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.None) { Rec_Click(this, e); e.Handled = true; }
+        else if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.None) { SetLoop(!_loopOn); e.Handled = true; }
         else if (ctrl && e.Key == Key.Z) { Try(() => Session.Undo()); e.Handled = true; }
         else if (ctrl && e.Key == Key.Y) { Try(() => Session.Redo()); e.Handled = true; }
         else if (e.Key == Key.Home)
