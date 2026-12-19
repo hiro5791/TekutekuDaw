@@ -131,7 +131,7 @@
   "ui.fxReset": "Obnovit výchozí",
   "ui.fxListenHint": "Posouvejte ovladače během přehrávání a změnu uslyšíte hned. OK ji potvrdí.",
   "ui.hintMixer": "Mixér: efekty se uplatňují shora dolů. Posuvníky „→ sběrnice“ posílají signál do dozvuku a dalších sběrnic. Dvojklikem na posuvník ho obnovíte.",
-  "ui.hintScore": "Noty: kliknutím umístíte kurzor. Poloha a délka not se zaokrouhlují na šestnáctiny (i trioly). Bicí stopy se nezobrazují.",
+  "ui.hintScore": "Noty: kliknutím umístíte kurzor. Poloha a délka not se po dobách přizpůsobí šestnáctinám nebo triolám. Bicí se zapisují do bicí osnovy s hlavičkami ve tvaru x.",
   "ui.automation": "Automatizace…",
   "ui.autoAddHere": "Přidat aktuální hodnotu na pozici kurzoru",
   "ui.autoRange": "Rozsah {0} až {1}   Aktuální hodnota {2}",

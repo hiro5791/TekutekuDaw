@@ -131,7 +131,7 @@
   "ui.fxReset": "Alapértékek visszaállítása",
   "ui.fxListenHint": "Lejátszás közben mozgasd a vezérlőket, és rögtön hallod a változást. Az OK megtartja.",
   "ui.hintMixer": "Keverő: az effektek fentről lefelé haladnak. A „→ busz” csúszkák a zengető- és más buszokra küldenek. Dupla kattintással a csúszka visszaáll.",
-  "ui.hintScore": "Kotta: kattintással a kurzort helyezheted el. A hangok helye és hossza tizenhatodra kerekítve jelenik meg (a triolák is). A dobsávok nem jelennek meg.",
+  "ui.hintScore": "Kotta: kattintással a kurzort helyezheted el. A hangok helye és hossza ütésenként tizenhatodokhoz vagy triolákhoz igazodik. A dob x alakú hangfejekkel, dobkottába kerül.",
   "ui.automation": "Automatizálás…",
   "ui.autoAddHere": "Az aktuális érték hozzáadása a kurzornál",
   "ui.autoRange": "Tartomány: {0} – {1}   Aktuális érték: {2}",

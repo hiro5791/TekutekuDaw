@@ -131,7 +131,7 @@
   "ui.fxReset": "Przywróć domyślne",
   "ui.fxListenHint": "Poruszaj regulatorami podczas odtwarzania, aby od razu usłyszeć zmianę. OK ją zatwierdza.",
   "ui.hintMixer": "Mikser: efekty działają od góry do dołu. Suwaki \"→ szyna\" wysyłają do pogłosu i innych szyn. Dwuklik na suwaku przywraca jego wartość domyślną.",
-  "ui.hintScore": "Nuty: kliknij, aby ustawić kursor. Położenie i długość nut są zaokrąglane do szesnastek (także triole). Ścieżki perkusji nie są pokazywane.",
+  "ui.hintScore": "Nuty: kliknij, aby ustawić kursor. Położenie i długość nut są dopasowywane w każdej mierze do szesnastek lub trioli. Perkusja jest zapisywana na pięciolinii perkusyjnej z główkami x.",
   "ui.automation": "Automatyzacja…",
   "ui.autoAddHere": "Dodaj bieżącą wartość w miejscu kursora",
   "ui.autoRange": "Zakres od {0} do {1}   Bieżąca wartość {2}",

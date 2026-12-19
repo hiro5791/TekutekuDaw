@@ -131,7 +131,7 @@
   "ui.fxReset": "Auf Standard zurücksetzen",
   "ui.fxListenHint": "Regler während der Wiedergabe bewegen, um die Änderung sofort zu hören. OK übernimmt sie.",
   "ui.hintMixer": "Mixer: Effekte werden von oben nach unten durchlaufen. Die Regler „→ Bus“ senden an Hall- und andere Busse. Doppelklick auf einen Regler setzt ihn zurück.",
-  "ui.hintScore": "Noten: Klick setzt den Cursor. Position und Länge der Noten werden auf Sechzehntel gerundet (auch Triolen). Schlagzeugspuren werden nicht angezeigt.",
+  "ui.hintScore": "Noten: Klick setzt den Cursor. Position und Länge der Noten werden pro Schlag an Sechzehntel oder Triolen angepasst. Schlagzeug steht in einem Schlagzeugsystem mit x-Notenköpfen.",
   "ui.automation": "Automation…",
   "ui.autoAddHere": "Aktuellen Wert an der Cursorposition hinzufügen",
   "ui.autoRange": "Bereich {0} bis {1}   Aktueller Wert {2}",

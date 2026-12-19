@@ -131,7 +131,7 @@
   "ui.fxReset": "Restaurar padrão",
   "ui.fxListenHint": "Mova os controles durante a reprodução para ouvir a mudança na hora. OK confirma.",
   "ui.hintMixer": "Mixer: os efeitos atuam de cima para baixo. Os controles \"→ bus\" enviam para o reverb e outros buses. Clique duas vezes num controle para redefini-lo.",
-  "ui.hintScore": "Partitura: clique para posicionar o cursor. A posição e a duração das notas são arredondadas para semicolcheias (inclusive tercinas). As faixas de bateria não aparecem.",
+  "ui.hintScore": "Partitura: clique para posicionar o cursor. A posição e a duração das notas são ajustadas, tempo a tempo, a semicolcheias ou tercinas. A bateria é escrita numa pauta de bateria com cabeças em x.",
   "ui.automation": "Automação…",
   "ui.autoAddHere": "Adicionar o valor atual no cursor",
   "ui.autoRange": "Intervalo de {0} a {1}   Valor atual {2}",

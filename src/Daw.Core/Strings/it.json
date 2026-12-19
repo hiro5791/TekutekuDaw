@@ -131,7 +131,7 @@
   "ui.fxReset": "Ripristina predefiniti",
   "ui.fxListenHint": "Muovi i controlli durante la riproduzione per sentire subito la modifica. OK la conferma.",
   "ui.hintMixer": "Mixer: gli effetti agiscono dall'alto verso il basso. Gli slider \"→ bus\" inviano al riverbero e agli altri bus. Doppio clic su uno slider per ripristinarlo.",
-  "ui.hintScore": "Spartito: clic per posizionare il cursore. Posizione e durata delle note sono arrotondate al sedicesimo (anche le terzine). Le tracce di batteria non vengono mostrate.",
+  "ui.hintScore": "Spartito: clic per posizionare il cursore. Posizione e durata delle note vengono adattate, tempo per tempo, ai sedicesimi o alle terzine. La batteria è scritta su un rigo per batteria con teste a x.",
   "ui.automation": "Automazione…",
   "ui.autoAddHere": "Aggiungi il valore attuale al cursore",
   "ui.autoRange": "Intervallo da {0} a {1}   Valore attuale {2}",

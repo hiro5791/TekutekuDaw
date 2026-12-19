@@ -131,7 +131,7 @@
   "ui.fxReset": "Đặt lại mặc định",
   "ui.fxListenHint": "Di chuyển các nút điều khiển khi đang phát để nghe thay đổi ngay. Nhấn OK để giữ lại.",
   "ui.hintMixer": "Mixer: hiệu ứng được xử lý từ trên xuống dưới. Thanh trượt \"→ bus\" gửi tín hiệu tới reverb và các bus khác. Nhấp đúp vào thanh trượt để đặt lại.",
-  "ui.hintScore": "Bản nhạc: nhấp để đặt con trỏ. Vị trí và độ dài nốt được làm tròn đến móc kép (cả liên ba). Không hiển thị các track trống.",
+  "ui.hintScore": "Bản nhạc: nhấp để đặt con trỏ. Vị trí và độ dài nốt được khớp theo từng phách với móc kép hoặc liên ba. Trống được ghi trên khuông trống với đầu nốt hình x.",
   "ui.automation": "Tự động hóa…",
   "ui.autoAddHere": "Thêm giá trị hiện tại tại vị trí con trỏ",
   "ui.autoRange": "Phạm vi {0} đến {1}   Giá trị hiện tại {2}",

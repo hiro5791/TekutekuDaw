@@ -131,7 +131,7 @@
   "ui.fxReset": "Varsayılana sıfırla",
   "ui.fxListenHint": "Değişikliği hemen duymak için kontrolleri çalma sırasında oynatın. OK ile kalıcı olur.",
   "ui.hintMixer": "Mikser: efektler yukarıdan aşağıya doğru işlenir. \"→ bus\" kaydırıcıları reverb ve diğer bus'lara gönderir. Sıfırlamak için kaydırıcıya çift tıklayın.",
-  "ui.hintScore": "Nota: imleci yerleştirmek için tıklayın. Notaların yeri ve uzunluğu on altılığa yuvarlanır (trioleler de). Davul kanalları gösterilmez.",
+  "ui.hintScore": "Nota: imleci yerleştirmek için tıklayın. Notaların yeri ve uzunluğu, her vuruşta on altılıklara veya triolelere uydurulur. Davul, x başlı notalarla davul porteğine yazılır.",
   "ui.automation": "Otomasyon…",
   "ui.autoAddHere": "Geçerli değeri imleç konumuna ekle",
   "ui.autoRange": "Aralık {0} – {1}   Geçerli değer {2}",

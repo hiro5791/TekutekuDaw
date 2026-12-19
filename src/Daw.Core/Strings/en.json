@@ -131,7 +131,7 @@
   "ui.fxReset": "Reset to default",
   "ui.fxListenHint": "Move the controls during playback to hear the change right away. OK keeps it.",
   "ui.hintMixer": "Mixer: effects run from top to bottom. The \"→ bus\" sliders send to reverb and other buses. Double-click a slider to reset it.",
-  "ui.hintScore": "Score: click to place the cursor. Note positions and lengths are rounded to sixteenth notes (triplets too). Drum tracks are not shown.",
+  "ui.hintScore": "Score: click to place the cursor. Note positions and lengths are fitted, beat by beat, to sixteenth notes or triplets. Drums are written on a drum staff with x noteheads.",
   "ui.automation": "Automation…",
   "ui.autoAddHere": "Add the current value at the cursor",
   "ui.autoRange": "Range {0} to {1}   Current value {2}",

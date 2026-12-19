@@ -131,7 +131,7 @@
   "ui.fxReset": "Restablecer valores predeterminados",
   "ui.fxListenHint": "Mueve los controles durante la reproducción para oír el cambio al instante. OK lo confirma.",
   "ui.hintMixer": "Mezclador: los efectos se aplican de arriba abajo. Los deslizadores \"→ bus\" envían a la reverb y a otros buses. Haz doble clic en un deslizador para restablecerlo.",
-  "ui.hintScore": "Partitura: haz clic para colocar el cursor. La posición y la duración de las notas se redondean a semicorcheas (también los tresillos). Las pistas de batería no se muestran.",
+  "ui.hintScore": "Partitura: haz clic para colocar el cursor. La posición y la duración de las notas se ajustan, tiempo a tiempo, a semicorcheas o tresillos. La batería se escribe en un pentagrama de batería con cabezas en x.",
   "ui.automation": "Automatización…",
   "ui.autoAddHere": "Añadir el valor actual en el cursor",
   "ui.autoRange": "Rango de {0} a {1}   Valor actual {2}",

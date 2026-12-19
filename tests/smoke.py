@@ -190,8 +190,8 @@ mx = TMP / "smoke.musicxml"
 daw("export", "musicxml", mx)
 root = ET.parse(mx).getroot()
 parts = root.findall("part")
-pitched = [t for t in state()["tracks"] if t["instrument"] not in ("drums", "audio") and placed(t)]
-check("楽譜：パートの数＝音のある楽器のトラック（ドラムを除く）", len(parts) == len(pitched), (len(parts), len(pitched)))
+pitched = [t for t in state()["tracks"] if t["instrument"] != "audio" and placed(t)]
+check("楽譜：パートの数＝音のあるトラック（ドラムも含む）", len(parts) == len(pitched), (len(parts), len(pitched)))
 bad = []
 for part in parts:
     beats, btype = 4, 4
@@ -199,9 +199,25 @@ for part in parts:
         if (t := m.find("attributes/time")) is not None:
             beats, btype = int(t.find("beats").text), int(t.find("beat-type").text)
         tot = sum(int(n.find("duration").text) for n in m.findall("note") if n.find("chord") is None)
-        if tot != beats * 16 // btype:
+        if tot != beats * 48 // btype:
             bad.append((part.get("id"), m.get("number"), tot))
 check("楽譜：小節の長さがそろう", not bad, bad[:5])
+# 3連符とドラム譜
+daw("new", TMP / "score.tkd.json")
+ENV["TEKUTEKU_PROJECT"] = str(TMP / "score.tkd.json")
+daw("add-track", "--name", "m", "--instrument", "piano")
+daw("add-track", "--name", "d", "--instrument", "drums")
+t3 = 1 / 3
+daw("add-notes", "--track", "m", "--melody", f"C4/{t3} D4/{t3} E4/{t3} F4/1 G4/{2*t3} A4/{2*t3} B4/{2*t3} C5/1")
+daw("drums", "--track", "d", "--kick", "x...x...", "--snare", "..x...x.", "--hh", "xxxxxxxx", "--step", 0.5)
+mx2 = TMP / "score.musicxml"
+daw("export", "musicxml", mx2)
+r2 = ET.parse(mx2).getroot()
+p1, p2 = r2.findall("part")
+check("楽譜：8分の3連と4分の3連がそれぞれ1つのまとまり", len(p1.findall(".//tuplet[@type='start']")) == 2 and len(p1.findall(".//time-modification")) == 6,
+      (len(p1.findall(".//tuplet[@type='start']")), len(p1.findall(".//time-modification"))))
+check("楽譜：3連符の小節も長さがそろう", all(sum(int(n.find("duration").text) for n in m.findall("note") if n.find("chord") is None) == 48 for p in (p1, p2) for m in p.findall("measure")))
+check("楽譜：ドラムはドラム譜（percussion・× の符頭）", p2.find(".//clef/sign").text == "percussion" and len(p2.findall(".//notehead")) == 8, len(p2.findall(".//notehead")))
 png = TMP / "score.png"
 daw("export", "score", png)
 check("楽譜：画像を書き出せる", png.exists() and png.stat().st_size > 1000)
