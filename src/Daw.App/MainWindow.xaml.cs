@@ -164,6 +164,7 @@ public partial class MainWindow : Window
     {
         _refreshing = true;
         var p = Session.Project;
+        ShowLoop();
         Title = $"{p.Title} - {Loc.T("app.name")}";
         if (!TempoBox.IsKeyboardFocused) TempoBox.Text = Loc.N(p.Bpm);
         if (!TimeSigBox.IsKeyboardFocused) TimeSigBox.Text = $"{p.TimeSig[0]}/{p.TimeSig[1]}";

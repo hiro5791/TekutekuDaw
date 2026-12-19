@@ -272,6 +272,7 @@ To listen to the same part again and again while you fix it, use loop playback.
 - The Loop button on the top row, or the L key, turns looping on and off. Turning it on without a range uses four bars from the cursor's bar.
 - With looping on, playback goes back to the start of the range when it reaches the end, until you stop it. If the cursor is outside the range, playback starts at the start of the range.
 - It is also in the Playback menu.
+- The loop range and whether looping is on are saved with the song, so they are the same the next time you open it. Undo does not change them. Inserting or deleting bars moves the range with the music.
 
 ## Markers
 

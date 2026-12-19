@@ -33,6 +33,14 @@ public class Note
 }
 
 /// <summary>ペダル（ピアノの右のペダル）を踏んでいる区間（曲の頭からの拍）。</summary>
+/// <summary>ループ再生の範囲（拍）とオン・オフ。曲と一緒に保存するが、元に戻す・やり直すの対象にはしない。</summary>
+public class LoopRange
+{
+    public double Start { get; set; }
+    public double End { get; set; }
+    public bool On { get; set; }
+}
+
 public class PedalRange
 {
     public double Start { get; set; }
@@ -220,6 +228,8 @@ public class Project
     public string Key { get; set; } = "C";
     /// <summary>曲の途中の転調</summary>
     public List<KeyChange> KeyChanges { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LoopRange? Loop { get; set; }
     /// <summary>曲のファイルのあるフォルダ（サンプルや SoundFont の相対パスの基準）。保存しない</summary>
     [JsonIgnore] public string? BaseDir { get; set; }
     /// <summary>録音・読み込んだ音声を入れるフォルダ（プロジェクトのフォルダからの相対）。null は古い形（曲名.files）</summary>

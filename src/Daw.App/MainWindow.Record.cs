@@ -56,8 +56,17 @@ public partial class MainWindow
         : new(_settings.Metronome, 0, false, _loopStart, _loopEnd);
 
     // ---- ループ再生（同じ所をくり返し再生する） ----
-    bool _loopOn;
-    double _loopStart, _loopEnd;
+    // ループの範囲は曲に保存する（2026-12-19 ゆか「ループの範囲も曲に保存してください」）
+    bool _loopOn => Session.Project.Loop?.On == true;
+    double _loopStart => Session.Project.Loop?.Start ?? 0;
+    double _loopEnd => Session.Project.Loop?.End ?? 0;
+
+    /// <summary>曲のループの範囲を、ボタンと画面に映す。</summary>
+    void ShowLoop()
+    {
+        LoopBtn.IsChecked = _loopOn;
+        foreach (var c in new TimelineControl[] { Roll, Arrange }) { c.LoopOn = _loopOn; c.LoopStart = _loopStart; c.LoopEnd = _loopEnd; c.InvalidateVisual(); }
+    }
 
     void Loop_Click(object sender, RoutedEventArgs e) => SetLoop(LoopBtn.IsChecked == true);
 
@@ -65,11 +74,11 @@ public partial class MainWindow
     void SetLoop(bool on, double? start = null, double? end = null)
     {
         var p = Session.Project;
-        if (start is { } s0 && end is { } e0) { _loopStart = s0; _loopEnd = e0; }
-        else if (on && _loopEnd <= _loopStart) { _loopStart = p.FloorBar(_cursor); _loopEnd = p.AddBars(_loopStart, 4); }
-        _loopOn = on;
-        LoopBtn.IsChecked = on;
-        foreach (var c in new TimelineControl[] { Roll, Arrange }) { c.LoopOn = on; c.LoopStart = _loopStart; c.LoopEnd = _loopEnd; c.InvalidateVisual(); }
+        double s = _loopStart, en = _loopEnd;
+        if (start is { } s0 && end is { } e0) { s = s0; en = e0; }
+        else if (on && en <= s) { s = p.FloorBar(_cursor); en = p.AddBars(s, 4); }
+        try { Session.SetLoop(s, en, on); } catch (Exception ex) { ShowError(ex.Message); }
+        ShowLoop();
         if (on) StatusText.Text = Loc.T("msg.loopOn", p.FormatPos(_loopStart), p.FormatPos(_loopEnd));
         if (_player.IsPlaying && !IsRecording) Play(_player.PositionBeat);
     }

@@ -180,6 +180,9 @@ public class Session
         File.WriteAllText(HistoryPath, JsonSerializer.Serialize(h, new JsonSerializerOptions(ProjectIO.Options) { WriteIndented = false }));
     }
 
+    /// <summary>元に戻す・やり直すでは、ループの範囲はいまのまま残す。</summary>
+    Project WithLoop(Project p) { p.Loop = Project.Loop; return p; }
+
     static string Now => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
     /// <summary>操作を1つ実行する。戻り値は何をしたかの説明。</summary>
@@ -198,13 +201,20 @@ public class Session
         return text;
     }
 
+    /// <summary>ループの範囲を曲に保存する（変更の履歴には残さない）。</summary>
+    public void SetLoop(double start, double end, bool on)
+    {
+        Project.Loop = end > start ? new LoopRange { Start = start, End = end, On = on } : null;
+        Save();
+    }
+
     public string Undo()
     {
         if (_undo.Count == 0) throw new DawException(Loc.T("err.nothingToUndo"));
         var e = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         string current = ProjectIO.ToJson(Project, false);
-        Project = ProjectIO.FromJson(e.Snapshot);
+        Project = WithLoop(ProjectIO.FromJson(e.Snapshot));
         _redo.Add(new HistoryEntry { By = e.By, Text = e.Text, Time = e.Time, Snapshot = current });
         Save();
         Changed?.Invoke();
@@ -217,7 +227,7 @@ public class Session
         var e = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
         string current = ProjectIO.ToJson(Project, false);
-        Project = ProjectIO.FromJson(e.Snapshot);
+        Project = WithLoop(ProjectIO.FromJson(e.Snapshot));
         _undo.Add(new HistoryEntry { By = e.By, Text = e.Text, Time = e.Time, Snapshot = current });
         Save();
         Changed?.Invoke();
@@ -1313,6 +1323,7 @@ public class Session
             foreach (var m in p.Markers) if (m.Start >= B - Eps) m.Start += L;
             foreach (var tc in p.Tempos) if (tc.Beat >= B - Eps && tc.Beat > Eps) tc.Beat += L;
             foreach (var a in p.Automations) foreach (var pt in a.Points) if (pt.Beat >= B - Eps) pt.Beat += L;
+            if (p.Loop is { } lp) { if (lp.Start >= B - Eps) lp.Start += L; if (lp.End > B + Eps) lp.End += L; }
             return Loc.T("op.insertBars", bar, count);
         }
         else
@@ -1340,6 +1351,7 @@ public class Session
             }
             foreach (var ch in p.Chords) { double s0 = F(ch.Start), e0 = F(ch.End); ch.Start = s0; ch.Length = e0 - s0; }
             p.Chords.RemoveAll(c => c.Length < Eps);
+            if (p.Loop is { } lp) { lp.Start = F(lp.Start); lp.End = F(lp.End); if (lp.End - lp.Start < Eps) p.Loop = null; }
             p.Markers.RemoveAll(m => m.Start >= B - Eps && m.Start < E - Eps);
             foreach (var m in p.Markers) if (m.Start >= E - Eps) m.Start -= L;
             foreach (var a in p.Automations)
