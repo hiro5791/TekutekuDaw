@@ -31,6 +31,7 @@ The release workflow uses the section for the tagged version as the release note
 - New songs are saved as `song name.tkdaw` instead of `song name.tkd.json`, so Windows can tell them apart from other JSON files. The contents are the same JSON as before. Songs saved as `.tkd.json` by version 0.1.0 still open and keep their name.
 
 ### Fixed
+- The metronome click is now louder and higher, so it can be heard over the notes. Before, it was lost wherever notes were playing.
 - Exported WAV and MP3 files no longer end with several seconds of silence. The extra time kept for reverb is now cut after the last audible sound.
 
 - Pressing Home while the song is playing now jumps back to the start and keeps playing. Before, it only moved the cursor and playback carried on from where it was.

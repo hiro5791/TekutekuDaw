@@ -19,11 +19,17 @@ class BufferSource(float[] initial) : ISampleProvider
     /// <summary>一度でもループの頭へ戻ったか</summary>
     public volatile bool Wrapped;
 
-    static readonly float[] Hi = Click(1760), Lo = Click(1175);
+    // クリックは、メロディより高い音（E7・B6）に、頭の「カッ」というノイズを足す。
+    // 前は小さく短い 1175・1760 Hz の音で、音を置いた所では曲に埋もれて聞こえなかった（2026-12-19 ゆか「音を置いた所だとメトロノームが聞こえません」）。
+    static readonly float[] Hi = Click(2637), Lo = Click(1976);
     static float[] Click(double f)
     {
-        var c = new float[(int)(0.04 * Synth.SampleRate)];
-        for (int i = 0; i < c.Length; i++) c[i] = (float)(Math.Sin(2 * Math.PI * f * i / Synth.SampleRate) * Math.Exp(-i / (0.008 * Synth.SampleRate)) * 0.45);
+        int sr = Synth.SampleRate;
+        var c = new float[(int)(0.06 * sr)];
+        var rnd = new Random(1);
+        for (int i = 0; i < c.Length; i++)
+            c[i] = (float)((Math.Sin(2 * Math.PI * f * i / sr) * Math.Exp(-i / (0.025 * sr))
+                            + (rnd.NextDouble() * 2 - 1) * Math.Exp(-i / (0.002 * sr)) * 0.5) * 0.8);
         return c;
     }
 
@@ -63,7 +69,7 @@ class BufferSource(float[] initial) : ISampleProvider
             for (int f = Math.Max(f0, cf); f < Math.Min(f1, cf + c.Length); f++)
             {
                 int k = offset + (f - f0) * 2;
-                buffer[k] += c[f - cf]; buffer[k + 1] += c[f - cf];
+                buffer[k] = Math.Clamp(buffer[k] + c[f - cf], -1f, 1f); buffer[k + 1] = Math.Clamp(buffer[k + 1] + c[f - cf], -1f, 1f);
             }
         }
         _pos += n;
