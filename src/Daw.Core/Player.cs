@@ -21,17 +21,8 @@ class BufferSource(float[] initial) : ISampleProvider
 
     // クリックは、メロディより高い音（E7・B6）に、頭の「カッ」というノイズを足す。
     // 前は小さく短い 1175・1760 Hz の音で、音を置いた所では曲に埋もれて聞こえなかった（2026-12-19 ゆか「音を置いた所だとメトロノームが聞こえません」）。
-    static readonly float[] Hi = Click(2637), Lo = Click(1976);
-    static float[] Click(double f)
-    {
-        int sr = Synth.SampleRate;
-        var c = new float[(int)(0.06 * sr)];
-        var rnd = new Random(1);
-        for (int i = 0; i < c.Length; i++)
-            c[i] = (float)((Math.Sin(2 * Math.PI * f * i / sr) * Math.Exp(-i / (0.025 * sr))
-                            + (rnd.NextDouble() * 2 - 1) * Math.Exp(-i / (0.002 * sr)) * 0.5) * 0.8);
-        return c;
-    }
+    // 音の種類と音量は設定で選ぶ（2026-12-19 ゆか「両方足して」）。
+    public float[] Hi = Player.ClickSound("click", true, 80), Lo = Player.ClickSound("click", false, 80);
 
     public int Read(float[] buffer, int offset, int count)
     {
@@ -78,7 +69,8 @@ class BufferSource(float[] initial) : ISampleProvider
 }
 
 /// <summary>再生のしかた。</summary>
-public record PlayOptions(bool Metronome = false, int CountInBars = 0, bool Endless = false, double LoopStart = 0, double LoopEnd = 0);
+public record PlayOptions(bool Metronome = false, int CountInBars = 0, bool Endless = false, double LoopStart = 0, double LoopEnd = 0,
+                          string MetroSound = "click", int MetroVolume = 80);
 
 /// <summary>PC のスピーカーから鳴らす。</summary>
 public class Player : IDisposable
@@ -172,7 +164,11 @@ public class Player : IDisposable
         double beatSec = _tempo.Seconds(fromBeat + 1) - _fromSec;
         _countSec = opt.CountInBars * bar.Length * beatSec;
         var buf = Compose(r.Buffer);
-        _src = new BufferSource(buf) { Endless = opt.Endless, Clicks = Clicks(p, fromBeat, opt, bar, beatSec) };
+        _src = new BufferSource(buf)
+        {
+            Endless = opt.Endless, Clicks = Clicks(p, fromBeat, opt, bar, beatSec),
+            Hi = ClickSound(opt.MetroSound, true, opt.MetroVolume), Lo = ClickSound(opt.MetroSound, false, opt.MetroVolume),
+        };
         if (opt.LoopEnd > opt.LoopStart && opt.LoopStart >= fromBeat - 1e-9)
         {
             // ループの頭・終わりをバッファのフレームにする（バッファの頭はカウントの頭、その後ろが fromBeat から）
@@ -219,6 +215,64 @@ public class Player : IDisposable
         if (o == null) return;
         o.Stop();
         o.Dispose();
+    }
+
+    /// <summary>メトロノームの音の種類。click＝カッ、beep＝ピッ（電子音）、wood＝コッ（木の音）、bell＝カウベル。</summary>
+    public static readonly string[] MetroSounds = ["click", "beep", "wood", "bell"];
+
+    /// <summary>メトロノームの音を名前（click・beep・wood・bell）か番号（1始まり）で選ぶ。</summary>
+    public static string PickMetroSound(string key)
+    {
+        if (int.TryParse(key, out int n) && n >= 1 && n <= Player.MetroSounds.Length) return Player.MetroSounds[n - 1];
+        return Player.MetroSounds.FirstOrDefault(x => x.Equals(key.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new DawException(Loc.T("err.metroSound", key, string.Join(" / ", Player.MetroSounds)));
+    }
+
+    /// <summary>
+    /// メトロノームの1回分の音。accent は小節の頭（高い音）。volume は 0〜100。
+    /// どの種類も、いちばん大きい所が volume/100 になるようにそろえる。
+    /// </summary>
+    public static float[] ClickSound(string sound, bool accent, int volume)
+    {
+        int sr = Synth.SampleRate;
+        var rnd = new Random(1);
+        double Env(int i, double ms) => Math.Exp(-i / (ms / 1000 * sr));
+        double Sin(double f, int i) => Math.Sin(2 * Math.PI * f * i / sr);
+        double Sq(double f, int i) => Math.Sign(Sin(f, i)) * 0.6 + Sin(f, i) * 0.4;
+        double len = sound switch { "bell" => 0.18, "beep" => 0.07, _ => 0.06 };
+        Func<int, double> f = sound switch
+        {
+            // ピッ：電子音。高さだけの音
+            "beep" => i => Sin(accent ? 1760 : 1319, i) * Math.Min(1, i / (0.001 * sr)) * Env(i, 40),
+            // コッ：木をたたいた音。少し低く、短い
+            "wood" => i => (Sin(accent ? 1250 : 950, i) + 0.5 * Sin((accent ? 1250 : 950) * 2.76, i)) * Env(i, 18)
+                           + (rnd.NextDouble() * 2 - 1) * Env(i, 1.5) * 0.6,
+            // カウベル：2つの高さを重ねた、金属をたたいた音
+            "bell" => i => (Sq(accent ? 800 : 587, i) + Sq(accent ? 1180 : 845, i)) * Env(i, 55),
+            // カッ：メロディより高い音（E7・B6）に、頭のノイズを足す
+            _ => i => Sin(accent ? 2637 : 1976, i) * Env(i, 25) + (rnd.NextDouble() * 2 - 1) * Env(i, 2) * 0.5,
+        };
+        var c = new float[(int)(len * sr)];
+        for (int i = 0; i < c.Length; i++) c[i] = (float)f(i);
+        float peak = c.Max(Math.Abs), g = peak > 0 ? Math.Clamp(volume, 0, 100) / 100f / peak : 0;
+        for (int i = 0; i < c.Length; i++) c[i] *= g;
+        return c;
+    }
+
+    /// <summary>メトロノームの音を試しに鳴らす（1小節ぶん、4回。最初が小節の頭）。</summary>
+    public static void PreviewMetronome(string sound, int volume)
+    {
+        int sr = Synth.SampleRate, step = (int)(0.5 * sr);
+        var buf = new float[(step * 4) * 2];
+        for (int k = 0; k < 4; k++)
+        {
+            var c = ClickSound(sound, k == 0, volume);
+            for (int i = 0; i < c.Length; i++) { buf[(k * step + i) * 2] += c[i]; buf[(k * step + i) * 2 + 1] += c[i]; }
+        }
+        var o = new WaveOutEvent { DesiredLatency = 80 };
+        o.PlaybackStopped += (_, _) => o.Dispose();
+        o.Init(new BufferSource(buf));
+        o.Play();
     }
 
     public static void Preview(Track track, string? baseDir, int pitch, double seconds = 0.3)

@@ -470,7 +470,7 @@ static class Program
                 Console.WriteLine(Loc.T("ui.midiKeyboard"));
                 if (midis.Count == 0) Console.WriteLine("  " + Loc.T("ui.noDevice"));
                 for (int i = 0; i < midis.Count; i++) Console.WriteLine($"  {(i == Devices.Pick(midis, st.MidiInput) ? "*" : " ")}{i + 1}. {midis[i]}");
-                Console.WriteLine($"{Loc.T("ui.countIn")}: {st.CountIn}  {Loc.T("ui.metronome")}: {(st.Metronome ? "on" : "off")}  {Loc.T("ui.latency")}: {st.LatencyMs}");
+                Console.WriteLine($"{Loc.T("ui.countIn")}: {st.CountIn}  {Loc.T("ui.metronome")}: {(st.Metronome ? "on" : "off")} ({st.MetroSound}, {st.MetroVolume})  {Loc.T("ui.latency")}: {st.LatencyMs}");
                 break;
             }
             case "metronome":
@@ -483,7 +483,9 @@ static class Program
                 if (Opt("midi") is { } mi) o["midi"] = mi;
                 if (Opt("count-in") is { } ci) o["countIn"] = D(ci);
                 if (Opt("latency") is { } la) o["latency"] = D(la);
-                if (o.Count == 0) throw new DawException(Loc.T("cli.missingArg", "--input --midi --count-in --latency --metronome"));
+                if (Opt("metro-sound") is { } msd) o["metroSound"] = msd;
+                if (Opt("metro-volume") is { } mvo) o["metroVolume"] = D(mvo);
+                if (o.Count == 0) throw new DawException(Loc.T("cli.missingArg", "--input --midi --count-in --latency --metronome --metro-sound --metro-volume"));
                 if (_appProject != null) { Console.WriteLine(Post("/rec-settings", o)["message"] + " " + Loc.T("cli.viaApp")); break; }
                 var st = Settings.Load();
                 var ch = new List<string>();
@@ -492,6 +494,8 @@ static class Program
                 if (o["countIn"] is { } c2) { st.CountIn = Math.Clamp((int)c2.GetValue<double>(), 0, 4); ch.Add($"{Loc.T("ui.countIn")} {st.CountIn}"); }
                 if (o["latency"] is { } l2) { st.LatencyMs = Math.Clamp((int)l2.GetValue<double>(), -500, 1000); ch.Add($"{Loc.T("ui.latency")} {st.LatencyMs}"); }
                 if (o["metronome"] is { } e2) { st.Metronome = e2.GetValue<bool>(); ch.Add(Loc.T(st.Metronome ? "msg.metronomeOn" : "msg.metronomeOff")); }
+                if (o["metroSound"] is { } s2) { st.MetroSound = Player.PickMetroSound(s2.ToString()); ch.Add($"{Loc.T("ui.metroSound")} {Loc.T("ui.metro." + st.MetroSound)}"); }
+                if (o["metroVolume"] is { } v2) { st.MetroVolume = Math.Clamp((int)v2.GetValue<double>(), 0, 100); ch.Add($"{Loc.T("ui.metroVolume")} {st.MetroVolume}"); }
                 st.Save();
                 Console.WriteLine(string.Join(", ", ch));
                 break;

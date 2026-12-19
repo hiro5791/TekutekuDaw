@@ -52,8 +52,8 @@ public partial class MainWindow
     }
 
     PlayOptions PlayOpts(bool rec) => rec || !_loopOn
-        ? new(_settings.Metronome, rec ? _settings.CountIn : 0, rec)
-        : new(_settings.Metronome, 0, false, _loopStart, _loopEnd);
+        ? new(_settings.Metronome, rec ? _settings.CountIn : 0, rec, MetroSound: _settings.MetroSound, MetroVolume: _settings.MetroVolume)
+        : new(_settings.Metronome, 0, false, _loopStart, _loopEnd, _settings.MetroSound, _settings.MetroVolume);
 
     // ---- ループ再生（同じ所をくり返し再生する） ----
     // ループの範囲は曲に保存する（2026-12-19 ゆか「ループの範囲も曲に保存してください」）
@@ -292,6 +292,8 @@ public partial class MainWindow
         if (body["countIn"] is JsonNode ci) { _settings.CountIn = Math.Clamp((int)ci.GetValue<double>(), 0, 4); changes.Add(Loc.T("ui.countIn") + " " + _settings.CountIn); }
         if (body["latency"] is JsonNode la) { _settings.LatencyMs = Math.Clamp((int)la.GetValue<double>(), -500, 1000); changes.Add(Loc.T("ui.latency") + " " + _settings.LatencyMs); }
         if (body["metronome"] is JsonNode me) { _settings.Metronome = me.GetValue<bool>(); MetroBtn.IsChecked = _settings.Metronome; changes.Add(Loc.T(_settings.Metronome ? "msg.metronomeOn" : "msg.metronomeOff")); }
+        if (body["metroSound"]?.ToString() is { } ms) { _settings.MetroSound = Player.PickMetroSound(ms); changes.Add(Loc.T("ui.metroSound") + " " + Loc.T("ui.metro." + _settings.MetroSound)); }
+        if (body["metroVolume"] is JsonNode mv) { _settings.MetroVolume = Math.Clamp((int)mv.GetValue<double>(), 0, 100); changes.Add(Loc.T("ui.metroVolume") + " " + _settings.MetroVolume); }
         _settings.Save();
         return string.Join(", ", changes);
     }
@@ -310,6 +312,6 @@ public partial class MainWindow
         ["audioInputs"] = new JsonArray([.. Devices.AudioInputs().Select(x => (JsonNode)x)]),
         ["midiInputs"] = new JsonArray([.. Devices.MidiInputs().Select(x => (JsonNode)x)]),
         ["audioInput"] = _settings.AudioInput, ["midiInput"] = _midi.Name,
-        ["metronome"] = _settings.Metronome, ["countIn"] = _settings.CountIn, ["latency"] = _settings.LatencyMs,
+        ["metronome"] = _settings.Metronome, ["metroSound"] = _settings.MetroSound, ["metroVolume"] = _settings.MetroVolume, ["countIn"] = _settings.CountIn, ["latency"] = _settings.LatencyMs,
     };
 }

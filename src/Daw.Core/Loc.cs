@@ -82,6 +82,10 @@ public class Settings
     public string? MidiInput { get; set; }
     /// <summary>再生・録音のときにメトロノームを鳴らす</summary>
     public bool Metronome { get; set; }
+    /// <summary>メトロノームの音の種類（Player.MetroSounds のどれか）</summary>
+    public string MetroSound { get; set; } = "click";
+    /// <summary>メトロノームの音量（0〜100）</summary>
+    public int MetroVolume { get; set; } = 80;
     /// <summary>録音の前に鳴らすカウントの小節数</summary>
     public int CountIn { get; set; } = 1;
     /// <summary>録音のずれの補正（ミリ秒）。録った音が遅れて置かれるときに増やす</summary>

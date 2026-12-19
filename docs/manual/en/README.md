@@ -230,7 +230,7 @@ Played notes are never exactly on the beat; "Quantize" afterwards tidies them up
 
 ### Metronome and recording settings
 
-"Metronome" plays a click during playback and recording (it is never exported). "Recording settings…" chooses the microphone, the MIDI keyboard, the count-in (none, 1 or 2 bars) and the latency correction. If your recorded vocals sound late against the backing, raise the correction by about 20 to 50.
+"Metronome" plays a click during playback and recording (it is never exported). In "Recording settings…" you can pick its sound (click, beep, wood block or cowbell) and set its volume from 0 to 100; "Try it" plays a sample. "Recording settings…" chooses the microphone, the MIDI keyboard, the count-in (none, 1 or 2 bars) and the latency correction. If your recorded vocals sound late against the backing, raise the correction by about 20 to 50.
 
 To place an audio file (WAV, MP3 and so on) at the cursor, choose "+ Track" → "Import an audio file…".
 
