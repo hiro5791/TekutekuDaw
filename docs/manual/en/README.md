@@ -87,9 +87,13 @@ This view shows the whole song as "clips" (blocks of notes) on each track.
 | Copy it | Hold Ctrl and drag |
 | Edit its notes | Double-click the clip (opens the piano roll) |
 | Delete it | Select it and press Delete, or right-click → Delete |
+| Select several clips | Drag from an empty spot to draw a box, Ctrl+click (again to deselect), or Ctrl+A for all |
+| Move or copy selected clips together | Drag any selected clip (hold Ctrl to copy). Delete removes them all |
+| Copy and paste | Ctrl+C copies, Ctrl+V pastes at the cursor starting from the selected track (Ctrl+X cuts). Clips across several tracks keep their track layout |
 | Split, repeat or rename | Right-click menu |
 | Mute or solo | M and S in the left panel |
-| Rename, reorder or delete a track | Right-click the track name in the left panel |
+| Rename, reorder, delete or duplicate a track | Right-click the track name in the left panel |
+| Duplicate a track | Track → "Duplicate track" (Ctrl+D). Copies the sound, effects, mixer settings and automation, and places "Name 2" just below |
 
 **Looping**: right-click → "Repeat twice" makes the clip repeat its contents. The repeats are drawn in a lighter color, and dragging the clip's right edge adds more of them. Editing a note in the original changes every repeat.
 
@@ -230,7 +234,7 @@ Played notes are never exactly on the beat; "Quantize" afterwards tidies them up
 
 ### Metronome and recording settings
 
-"Metronome" plays a click during playback and recording (it is never exported). In "Recording settings…" you can pick its sound (click, beep, wood block or cowbell) and set its volume from 0 to 100; "Try it" plays a sample. "Recording settings…" chooses the microphone, the MIDI keyboard, the count-in (none, 1 or 2 bars) and the latency correction. If your recorded vocals sound late against the backing, raise the correction by about 20 to 50.
+"Metronome" plays a click during playback and recording (it is never exported). It starts off. Right-click the "Metronome" button, or choose Playback → "Metronome settings…", to pick its sound (click, beep, wood block or cowbell) and set its volume from 0 to 100; "Try it" plays a sample. "Recording settings…" chooses the microphone, the MIDI keyboard, the count-in (none, 1 or 2 bars) and the latency correction. If your recorded vocals sound late against the backing, raise the correction by about 20 to 50.
 
 To place an audio file (WAV, MP3 and so on) at the cursor, choose "+ Track" → "Import an audio file…".
 
@@ -262,7 +266,7 @@ To add bars partway through a song (an intro, or one more bar in the middle), pu
 
 Edit > Delete bars from the cursor's bar… does the opposite: it deletes that many bars from there and moves what follows forward. If a tempo, time signature or key change was inside the deleted bars, it is put back where the gap closed, so the rest of the song keeps its tempo, time signature and key.
 
-To change the tempo or time signature partway through a song, ask Claude or use a command (`daw tempo 120 --at 9:1`, `daw time-sig 3/4 --bar 17`). Changes are shown in the timeline header as "♩=120" or "3/4".
+To change the tempo or time signature partway through a song, put the cursor in that bar and choose Edit → "Change tempo from the cursor's bar…" or "Change time signature from the cursor's bar…". Leave the box empty and click OK to remove the change at that bar. Changes are shown in the timeline header as "♩=120" or "3/4". You can also ask Claude or use a command (`daw tempo 120 --at 9:1`, `daw time-sig 3/4 --bar 17`).
 
 ## Loop playback
 
@@ -290,6 +294,7 @@ Exports go to the project's Exports folder unless you choose another place.
 - **Export WAV** (Ctrl+E): an audio file you can use in other apps or in videos.
 - **Export MP3**: a smaller audio file, handy for email or a blog (it uses the MP3 encoder built into Windows).
 - **Export each track as WAV**: one WAV per track, in a "song name stems" folder inside Exports. Every file starts at the top of the song and has the same length, so lining them up in another app gives you the original song. Muted tracks are skipped.
+- **Export loop range as WAV / MP3**: exports only the loop range (the orange line in the top band), for example to share just the chorus. Notes and reverb that started before the range are included, and the file ends exactly at the end of the range. Not available when there is no loop range.
 - **Export score (MusicXML)**: a score file for notation apps, with notes, rests, ties, triplets, dynamics, articulations, slurs, pedal, key signatures (including key changes), time signatures, chords, markers, tempo, grand staves, two voices and drum parts (see the Score section).
 - **Print score** (Ctrl+P): prints the score. Choose "Microsoft Print to PDF" to get a PDF.
 - **Export MIDI**: note data that other music apps (such as Waveform Free) can open. It includes the tempo, time signatures, markers and each track's notes. Drums are written with the standard MIDI drum numbers.
@@ -329,14 +334,15 @@ claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\da
 | Ctrl+Shift+S | Save as |
 | Ctrl+E | Export WAV |
 | Ctrl+T | Add an instrument track |
+| Ctrl+D | Duplicate the selected track |
 | Ctrl+1 / 2 / 3 / 4 | Arrange / Piano roll / Mixer / Score |
 | Ctrl+P | Print score |
 | Ctrl++ / Ctrl+- | Zoom in / out |
 | F1 | Open this manual |
 | Delete | Delete the selected clip in the Arrange view (the selected notes in the piano roll) |
-| Ctrl+A / Ctrl+C / Ctrl+X / Ctrl+V | In the piano roll: select all notes / copy / cut / paste at the cursor |
+| Ctrl+A / Ctrl+C / Ctrl+X / Ctrl+V | Notes in the piano roll, clips in the Arrange view: select all / copy / cut / paste at the cursor |
 | Up/Down / Shift+Up/Down / Left/Right | In the piano roll: move selected notes a semitone / an octave / one grid step |
-| Esc | In the piano roll: deselect |
+| Esc | In the piano roll or Arrange view: deselect |
 | R | Start or stop recording |
 | L | Turn loop playback on or off |
 | A–K, W–U, Z, X | Play notes while "⌨ Keys" is on |

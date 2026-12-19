@@ -140,6 +140,19 @@ public partial class MainWindow
 
     void Metro_Click(object sender, RoutedEventArgs e) => SetMetronome(MetroBtn.IsChecked == true);
 
+    void Metro_RightClick(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ShowMetronomeSettings(); }
+
+    /// <summary>メトロノームの設定（鳴らすか・音の種類・音量）。再生中なら新しい音で鳴らし直す。</summary>
+    void ShowMetronomeSettings()
+    {
+        if (MetronomeDialog.Show(this, _settings) is not { } r) return;
+        _settings.Metronome = r.On; _settings.MetroSound = r.Sound; _settings.MetroVolume = r.Volume;
+        _settings.Save();
+        MetroBtn.IsChecked = r.On;
+        StatusText.Text = Loc.T("msg.metroSaved", Loc.T(r.On ? "msg.metronomeOn" : "msg.metronomeOff"), Loc.T("ui.metro." + r.Sound), r.Volume);
+        if (_player.IsPlaying && !IsRecording) Play(_player.PositionBeat);
+    }
+
     public string SetMetronome(bool on)
     {
         _settings.Metronome = on;

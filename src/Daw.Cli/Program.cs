@@ -153,6 +153,9 @@ static class Program
             case "add-track":
                 Op(new() { ["op"] = "addTrack", ["name"] = Opt("name"), ["instrument"] = Has("audio") ? "audio" : Opt("instrument") });
                 break;
+            case "duplicate-track":
+                Op(new() { ["op"] = "duplicateTrack", ["track"] = Need("track"), ["name"] = Opt("name") });
+                break;
             case "remove-track":
                 Op(new() { ["op"] = "removeTrack", ["track"] = Need("track") });
                 break;
@@ -942,10 +945,14 @@ static class Program
         var p = GetProject();
         int bitrate = (int)OptD("bitrate", 192);
         if (!AudioWriter.Bitrates.Contains(bitrate)) throw new DawException(Loc.T("err.bitrate", string.Join(", ", AudioWriter.Bitrates)));
+        // --from・--to：その範囲だけを書き出す（wav・mp3）
+        float[] Audio() => Opt("from") != null || Opt("to") != null
+            ? Synth.RenderRange(p, Opt("from") is { } f2 ? PosNum(f2) : 0, Opt("to") is { } t2 ? PosNum(t2) : throw new DawException(Loc.T("cli.missingArg", "--to")))
+            : Synth.Render(p);
         switch (kind)
         {
-            case "wav": AudioWriter.Write(Path.ChangeExtension(path, ".wav"), Synth.Render(p)); path = Path.ChangeExtension(path, ".wav"); break;
-            case "mp3": path = Path.ChangeExtension(path, ".mp3"); AudioWriter.Write(path, Synth.Render(p), bitrate); break;
+            case "wav": AudioWriter.Write(Path.ChangeExtension(path, ".wav"), Audio()); path = Path.ChangeExtension(path, ".wav"); break;
+            case "mp3": path = Path.ChangeExtension(path, ".mp3"); AudioWriter.Write(path, Audio(), bitrate); break;
             case "stems":
                 foreach (var f in StemExport.Write(p, path, Has("mp3") ? ".mp3" : ".wav", bitrate)) Console.WriteLine(Loc.T("msg.exported", f));
                 return;

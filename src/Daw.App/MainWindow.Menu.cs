@@ -56,6 +56,8 @@ public partial class MainWindow
         Add(file, "menu.exportWav", () => ExportWav_Click(this, new RoutedEventArgs()), "Ctrl+E");
         Add(file, "menu.exportMp3", ExportMp3);
         Add(file, "menu.exportStems", ExportStems);
+        Add(file, "menu.exportLoopWav", () => ExportLoopRange(".wav"), enabled: Session.Project.Loop != null);
+        Add(file, "menu.exportLoopMp3", () => ExportLoopRange(".mp3"), enabled: Session.Project.Loop != null);
         Add(file, "menu.exportMidi", () => ExportMidi_Click(this, new RoutedEventArgs()));
         Add(file, "menu.exportScore", () => ExportScore_Click(this, new RoutedEventArgs()));
         Add(file, "menu.printScore", PrintScore, "Ctrl+P");
@@ -66,16 +68,37 @@ public partial class MainWindow
         Add(edit, "ui.undo", () => Session.Undo(), "Ctrl+Z", enabled: Session.CanUndo);
         Add(edit, "ui.redo", () => Session.Redo(), "Ctrl+Y", enabled: Session.CanRedo);
         Sep(edit);
+        // ピアノロールでは音、編曲画面ではクリップを選ぶ・写す。両方作っておき、開くたびにいまの画面のほうだけを出す
         bool roll = _view == "roll" && SelectedTrack is { IsAudio: false };
-        Add(edit, "menu.selectAll", () => { SetView("roll"); Roll.SelectAll(); }, "Ctrl+A", enabled: roll);
-        Add(edit, "menu.cut", () => { if (CopyNotes()) DeleteSelectedNotes(); }, "Ctrl+X", enabled: roll && Roll.Sel.Count > 0);
-        Add(edit, "menu.copy", () => CopyNotes(), "Ctrl+C", enabled: roll && Roll.Sel.Count > 0);
-        Add(edit, "menu.paste", PasteNotes, "Ctrl+V", enabled: roll && _copied.Count > 0);
+        var forRoll = new List<MenuItem>
+        {
+            Add(edit, "menu.selectAll", () => { SetView("roll"); Roll.SelectAll(); }, "Ctrl+A", enabled: roll),
+            Add(edit, "menu.cut", () => { if (CopyNotes()) DeleteSelectedNotes(); }, "Ctrl+X", enabled: roll),
+            Add(edit, "menu.copy", () => CopyNotes(), "Ctrl+C", enabled: roll),
+            Add(edit, "menu.paste", PasteNotes, "Ctrl+V", enabled: roll),
+        };
+        var forArrange = new List<MenuItem>
+        {
+            Add(edit, "menu.selectAllClips", Arrange.SelectAll, "Ctrl+A"),
+            Add(edit, "menu.cut", () => { if (CopyClips()) DeleteSelectedClips(); }, "Ctrl+X"),
+            Add(edit, "menu.copy", () => CopyClips(), "Ctrl+C"),
+            Add(edit, "menu.paste", PasteClips, "Ctrl+V"),
+        };
+        void ShowEditItems()
+        {
+            bool arr = _view == "arrange", r = _view == "roll" && SelectedTrack is { IsAudio: false };
+            foreach (var m in forRoll) { m.Visibility = arr ? Visibility.Collapsed : Visibility.Visible; m.IsEnabled = r; }
+            foreach (var m in forArrange) m.Visibility = arr ? Visibility.Visible : Visibility.Collapsed;
+        }
+        ShowEditItems();
+        edit.SubmenuOpened += (_, e) => { if (e.OriginalSource == edit) ShowEditItems(); };
         Sep(edit);
         Add(edit, "menu.insertBars", () => InsertOrRemoveBars(true));
         Add(edit, "menu.removeBars", () => InsertOrRemoveBars(false));
         Add(edit, "ui.quantize", () => Quantize_Click(this, new RoutedEventArgs()));
         Add(edit, "ui.chordsToTrack", () => ChordsToTrack_Click(this, new RoutedEventArgs()));
+        Add(edit, "menu.tempoChange", ChangeTempoAtCursor);
+        Add(edit, "menu.timeSigChange", ChangeTimeSigAtCursor);
         Add(edit, "menu.keyChange", ChangeKeyAtCursor);
 
         var track = Top("menu.track");
@@ -87,6 +110,7 @@ public partial class MainWindow
         Add(track, "ui.automation", () => { if (SelectedTrack is { } t) EditAutomation(t.Id); }, enabled: sel != null);
         Add(track, "ui.pedalBars", () => { if (SelectedTrack is { } t) Apply(new JsonObject { ["op"] = "pedal", ["track"] = t.Id, ["bars"] = true }); }, enabled: sel != null && !sel.IsAudio && !sel.IsDrums);
         Add(track, "ui.pedalClear", () => { if (SelectedTrack is { } t) Apply(new JsonObject { ["op"] = "pedal", ["track"] = t.Id, ["clear"] = true }); }, enabled: sel?.Pedal is { Count: > 0 });
+        Add(track, "menu.duplicateTrack", () => { if (SelectedTrack is { } t) DuplicateTrack(t); }, "Ctrl+D", enabled: sel != null);
         Add(track, "menu.renameTrack", () => { if (SelectedTrack is { } t) RenameTrack(t); }, enabled: sel != null);
         Add(track, "ui.deleteTrack", () => { if (SelectedTrack is { } t) DeleteTrack(t); }, enabled: sel != null);
 
@@ -94,6 +118,9 @@ public partial class MainWindow
         Add(play, "ui.play", () => { if (!_player.IsPlaying) Play(); }, "Space");
         Add(play, "ui.stop", StopPlayback);
         Add(play, "ui.loopTip", () => SetLoop(!_loopOn), "L", check: _loopOn);
+        Sep(play);
+        Add(play, "ui.metronomeTip", () => SetMetronome(!_settings.Metronome), check: _settings.Metronome);
+        Add(play, "menu.metroSettings", ShowMetronomeSettings);
 
         var rec = Top("menu.record");
         Add(rec, "menu.recordStart", () => Rec_Click(this, new RoutedEventArgs()), "R");
@@ -122,6 +149,7 @@ public partial class MainWindow
             lang.Items.Add(m);
         }
         set.Items.Add(lang);
+        Add(set, "menu.metroSettings", ShowMetronomeSettings);
         Add(set, "ui.recSettings", () => RecSettings_Click(this, new RoutedEventArgs()));
 
         var help = Top("menu.help");
@@ -243,6 +271,7 @@ public partial class MainWindow
                 case Key.S: StatusText.Text = Loc.T("msg.autoSaved"); return true;
                 case Key.E: ExportWav_Click(this, e); return true;
                 case Key.T: Run(() => AddTrackOp(new JsonObject { ["op"] = "addTrack" })); return true;
+                case Key.D: if (SelectedTrack is { } dt) Run(() => DuplicateTrack(dt)); return true;
                 case Key.D1: SetView("arrange"); return true;
                 case Key.D2: SetView("roll"); return true;
                 case Key.D3: SetView("mixer"); return true;

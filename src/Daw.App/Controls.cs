@@ -500,33 +500,80 @@ public class ArrangeControl : TimelineControl
 {
     public ArrangeLayout Layout = new();
     public override TimelineLayout TL => Layout;
+    /// <summary>最後にクリックしたクリップ（右クリックのメニューなどで使う）</summary>
     public string? SelClipId;
+    /// <summary>選んでいるクリップ（Ctrl+クリック・空いた所からのドラッグで囲む・Ctrl+A。2026-12-19 ゆか「A の4つを足して」）</summary>
+    public readonly HashSet<string> Sel = [];
 
     public event Action<Track, Clip>? ClipOpenRequested;
     public event Action<Track, Clip, double>? ClipMenuRequested;
     public event Action<Track?, Clip?>? ClipSelected;
 
+    static readonly Brush BandFill = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0x3B, 0x82, 0xF6)));
+    static readonly Pen BandPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(0x3B, 0x82, 0xF6)), 1));
+    static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
+
     Clip? _drag;
-    bool _resize, _moved, _copy;
+    bool _resize, _moved, _copy, _band;
     double _grab, _newStart, _newLen;
-    int _newTrack;
+    int _newTrack, _fromTrack;
+    Point _bandA, _bandB;
 
     public void Refresh()
     {
-        if (P != null) Layout.TrackCount = P.Tracks.Count;
+        if (P != null)
+        {
+            Layout.TrackCount = P.Tracks.Count;
+            var all = P.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
+            Sel.RemoveWhere(id => !all.Contains(id));
+        }
         InvalidateMeasure();
         InvalidateVisual();
     }
 
+    /// <summary>選んでいるクリップ（トラックの上から順、同じトラックでは時間の順）</summary>
+    public List<(int Row, Track Track, Clip Clip)> SelClips()
+    {
+        var list = new List<(int, Track, Clip)>();
+        if (P == null) return list;
+        for (int i = 0; i < P.Tracks.Count; i++)
+            foreach (var c in P.Tracks[i].Clips)
+                if (Sel.Contains(c.Id)) list.Add((i, P.Tracks[i], c));
+        return list;
+    }
+
+    public void SelectAll()
+    {
+        if (P == null) return;
+        Sel.Clear();
+        foreach (var c in P.Tracks.SelectMany(t => t.Clips)) Sel.Add(c.Id);
+        InvalidateVisual();
+    }
+
+    public void ClearSel() { Sel.Clear(); SelClipId = null; InvalidateVisual(); }
+
     protected override Size MeasureOverride(Size availableSize) => new(Layout.Width, Layout.Height);
+
+    bool Group => _drag != null && !_resize && Sel.Count > 1 && Sel.Contains(_drag.Id);
 
     protected override void OnRender(DrawingContext dc)
     {
         if (P == null) return;
         Rect? preview = null;
+        List<Rect>? previews = null;
         if (_drag != null && _moved)
-            preview = new Rect(Layout.X(_newStart) + 1, Layout.Y(_newTrack) + 3, Math.Max(4, _newLen * Layout.PxPerBeat - 2), Layout.TrackH - 6);
-        ArrangePainter.Draw(dc, P, Layout, SelClipId, preview);
+        {
+            if (Group)
+            {
+                double shift = _newStart - _drag.Start;
+                int ts = _newTrack - _fromTrack;
+                previews = [.. SelClips().Select(x => new Rect(Layout.X(x.Clip.Start + shift) + 1, Layout.Y(x.Row + ts) + 3,
+                                                               Math.Max(4, x.Clip.Length * Layout.PxPerBeat - 2), Layout.TrackH - 6))];
+            }
+            else preview = new Rect(Layout.X(_newStart) + 1, Layout.Y(_newTrack) + 3, Math.Max(4, _newLen * Layout.PxPerBeat - 2), Layout.TrackH - 6);
+        }
+        ArrangePainter.Draw(dc, P, Layout, SelClipId, preview, Sel, previews);
+        if (_band) dc.DrawRectangle(BandFill, BandPen, new Rect(_bandA, _bandB));
         DrawLoop(dc, Layout.Height);
     }
 
@@ -559,6 +606,7 @@ public class ArrangeControl : TimelineControl
             if (hit is { } r)
             {
                 SelClipId = r.Clip.Id;
+                if (!Sel.Contains(r.Clip.Id)) { Sel.Clear(); Sel.Add(r.Clip.Id); }
                 ClipSelected?.Invoke(r.Track, r.Clip);
                 InvalidateVisual();
                 ClipMenuRequested?.Invoke(r.Track, r.Clip, Math.Round(beat));
@@ -569,25 +617,33 @@ public class ArrangeControl : TimelineControl
         if (hit is { } h)
         {
             SelClipId = h.Clip.Id;
+            _copy = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+            // 選んでいないクリップを、Ctrl なしで押したら、それだけを選ぶ
+            if (!_copy && !Sel.Contains(h.Clip.Id)) { Sel.Clear(); Sel.Add(h.Clip.Id); }
             ClipSelected?.Invoke(h.Track, h.Clip);
             if (e.ClickCount == 2) { ClipOpenRequested?.Invoke(h.Track, h.Clip); return; }
             _drag = h.Clip; _moved = false;
             _resize = pt.X > Layout.X(h.Clip.End) - 7;
-            _copy = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
             _grab = beat - h.Clip.Start;
-            _newStart = h.Clip.Start; _newLen = h.Clip.Length; _newTrack = h.Index;
+            _newStart = h.Clip.Start; _newLen = h.Clip.Length; _newTrack = _fromTrack = h.Index;
             CaptureMouse();
             InvalidateVisual();
             return;
         }
         SelClipId = null;
+        Sel.Clear();
         int ti = Layout.TrackAt(pt.Y);
         ClipSelected?.Invoke(ti >= 0 && ti < p.Tracks.Count ? p.Tracks[ti] : null, null);
         if (e.ClickCount == 2 && ti >= 0 && ti < p.Tracks.Count && !p.Tracks[ti].IsAudio)
         {
             var bar = p.BarAt(beat);
             Apply(new JsonObject { ["op"] = "addClip", ["track"] = p.Tracks[ti].Id, ["start"] = bar.Start, ["length"] = bar.Length });
+            InvalidateVisual();
+            return;
         }
+        // 空いた所からドラッグすると、囲んだクリップを選ぶ
+        _band = true; _bandA = _bandB = pt;
+        CaptureMouse();
         InvalidateVisual();
     }
 
@@ -595,6 +651,7 @@ public class ArrangeControl : TimelineControl
     {
         if (HeaderMove(e)) return;
         var pt = e.GetPosition(this);
+        if (_band) { _bandB = pt; InvalidateVisual(); return; }
         if (_drag == null)
         {
             var h = P == null ? null : Hit(pt);
@@ -608,6 +665,15 @@ public class ArrangeControl : TimelineControl
         {
             _newStart = Math.Max(0, Snap(beat - _grab, fine));
             _newTrack = Math.Clamp(Layout.TrackAt(pt.Y), 0, Math.Max(0, P!.Tracks.Count - 1));
+            if (Group)
+            {
+                // まとめて動かすときは、いちばん前のクリップが曲の頭より前へ出ないように、上下は全部がトラックに収まるようにする
+                var sel = SelClips();
+                double minStart = sel.Min(x => x.Clip.Start);
+                _newStart = Math.Max(_newStart, _drag.Start - minStart);
+                int minRow = sel.Min(x => x.Row), maxRow = sel.Max(x => x.Row);
+                _newTrack = Math.Clamp(_newTrack, _fromTrack - minRow, _fromTrack + (P.Tracks.Count - 1 - maxRow));
+            }
         }
         _moved = true;
         InvalidateVisual();
@@ -616,19 +682,53 @@ public class ArrangeControl : TimelineControl
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         if (HeaderUp(e)) return;
-        if (e.ChangedButton != MouseButton.Left || _drag == null) return;
-        var c = _drag;
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (_band)
+        {
+            _band = false;
+            ReleaseMouseCapture();
+            var r = new Rect(_bandA, _bandB);
+            if (r.Width > 3 || r.Height > 3)
+            {
+                for (int i = 0; i < P!.Tracks.Count; i++)
+                    foreach (var c in P.Tracks[i].Clips)
+                        if (ArrangePainter.ClipRect(Layout, i, c).IntersectsWith(r)) Sel.Add(c.Id);
+                SelClipId = Sel.Count > 0 ? SelClips()[0].Clip.Id : null;
+            }
+            InvalidateVisual();
+            return;
+        }
+        if (_drag == null) return;
+        var c0 = _drag;
+        bool group = Group;
         _drag = null;
         ReleaseMouseCapture();
         var p = P!;
         if (_moved)
         {
             string trackId = p.Tracks[_newTrack].Id;
-            if (_resize && Math.Abs(_newLen - c.Length) > 1e-9)
-                Apply(new JsonObject { ["op"] = "resizeClip", ["clip"] = c.Id, ["length"] = _newLen });
-            else if (!_resize && (Math.Abs(_newStart - c.Start) > 1e-9 || p.FindClip(c.Id).Track.Id != trackId))
-                Apply(new JsonObject { ["op"] = _copy ? "duplicateClip" : "moveClip", ["clip"] = c.Id, ["start"] = _newStart, ["track"] = trackId });
+            if (group)
+            {
+                double shift = _newStart - c0.Start;
+                int ts = _newTrack - _fromTrack;
+                if (Math.Abs(shift) > 1e-9 || ts != 0)
+                    Apply(new JsonObject
+                    {
+                        ["op"] = "moveClips", ["shift"] = shift, ["trackShift"] = ts, ["copy"] = _copy,
+                        ["clips"] = new JsonArray([.. Sel.Select(id => (JsonNode)id)]),
+                    });
+            }
+            else if (_resize && Math.Abs(_newLen - c0.Length) > 1e-9)
+                Apply(new JsonObject { ["op"] = "resizeClip", ["clip"] = c0.Id, ["length"] = _newLen });
+            else if (!_resize && (Math.Abs(_newStart - c0.Start) > 1e-9 || p.FindClip(c0.Id).Track.Id != trackId))
+                Apply(new JsonObject { ["op"] = _copy ? "duplicateClip" : "moveClip", ["clip"] = c0.Id, ["start"] = _newStart, ["track"] = trackId });
         }
+        else if (_copy)
+        {
+            // Ctrl+クリック：選ぶ・外すを切り替える
+            if (!Sel.Remove(c0.Id)) Sel.Add(c0.Id);
+        }
+        else if (Sel.Count > 1) { Sel.Clear(); Sel.Add(c0.Id); }
         InvalidateVisual();
     }
 }

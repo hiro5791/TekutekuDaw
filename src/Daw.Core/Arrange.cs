@@ -33,7 +33,8 @@ public static class ArrangePainter
     static readonly Pen AutoPen = Freeze(new Pen(Freeze(new SolidColorBrush(Color.FromArgb(0xC0, 0x7C, 0x3A, 0xED))), 1.6));
     static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
 
-    public static void Draw(DrawingContext dc, Project p, ArrangeLayout L, string? selClipId = null, Rect? preview = null)
+    public static void Draw(DrawingContext dc, Project p, ArrangeLayout L, string? selClipId = null, Rect? preview = null,
+                            ICollection<string>? sel = null, IEnumerable<Rect>? previews = null)
     {
         L.TrackCount = p.Tracks.Count;
         double bottom = L.Height;
@@ -47,7 +48,7 @@ public static class ArrangePainter
         for (int ti = 0; ti < p.Tracks.Count; ti++)
         {
             var t = p.Tracks[ti];
-            foreach (var c in t.Clips) DrawClip(dc, t, ti, c, L, c.Id == selClipId, p);
+            foreach (var c in t.Clips) DrawClip(dc, t, ti, c, L, c.Id == selClipId || sel?.Contains(c.Id) == true, p);
         }
         // オートメーション：トラックの行の上に、値の変化を線で重ねる（行の高さを最小〜最大に当てる）
         for (int ti = 0; ti < p.Tracks.Count; ti++)
@@ -78,6 +79,7 @@ public static class ArrangePainter
             }
         }
         if (preview is Rect pr) dc.DrawRoundedRectangle(null, PreviewEdge, pr, 4, 4);
+        if (previews != null) foreach (var r in previews) dc.DrawRoundedRectangle(null, PreviewEdge, r, 4, 4);
         TimelinePainter.DrawHeader(dc, p, L);
     }
 

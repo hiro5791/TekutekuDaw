@@ -269,6 +269,32 @@ public class Session
                 p.Tracks.Add(new Track { Id = p.NewId("t"), Name = name, Instrument = inst });
                 return Loc.T("op.addTrack", name);
             }
+            case "duplicateTrack":
+            {
+                // トラックを音色・エフェクト・センド・ペダル・オートメーションごと写し、すぐ下に置く（2026-12-19 ゆか「A の4つを足して」）
+                var t = p.FindTrack(J.Str(o, "track"));
+                var copy = JsonSerializer.Deserialize<Track>(JsonSerializer.Serialize(t, ProjectIO.Options), ProjectIO.Options)!;
+                copy.Id = p.NewId("t");
+                string name = J.Str(o, "name") ?? "";
+                if (name.Length == 0)
+                    for (int k = 2; ; k++) { name = $"{t.Name} {k}"; if (!p.Tracks.Any(x => x.Name == name)) break; }
+                else if (p.Tracks.Any(x => x.Name == name)) throw new DawException(Loc.T("err.trackExists", name));
+                copy.Name = name;
+                copy.Solo = false;
+                foreach (var c in copy.Clips) { c.Id = p.NewId("c"); foreach (var n in c.Notes) n.Id = p.NewId("n"); }
+                var fxMap = new Dictionary<string, string>();
+                foreach (var e in copy.Effects) { string id = p.NewId("f"); fxMap[e.Id] = id; e.Id = id; }
+                foreach (var a in p.Automations.Where(a => a.Owner == t.Id).ToList())
+                {
+                    var ac = JsonSerializer.Deserialize<Automation>(JsonSerializer.Serialize(a, ProjectIO.Options), ProjectIO.Options)!;
+                    ac.Owner = copy.Id;
+                    int dot = ac.Param.IndexOf('.');
+                    if (dot > 0 && fxMap.TryGetValue(ac.Param[..dot], out var nid)) ac.Param = nid + ac.Param[dot..];
+                    p.Automations.Add(ac);
+                }
+                p.Tracks.Insert(p.Tracks.IndexOf(t) + 1, copy);
+                return Loc.T("op.duplicateTrack", t.Name, name);
+            }
             case "removeTrack":
             {
                 var t = p.FindTrack(J.Str(o, "track"));
@@ -568,6 +594,68 @@ public class Session
                 }
                 SortClips(dest);
                 return Loc.T("op.duplicateClip", c.Id, count, P(at));
+            }
+            case "moveClips":
+            {
+                // いくつかのクリップをまとめて動かす（copy なら写す）。shift は拍、trackShift はトラックの段の数
+                var ids = (o["clips"] as JsonArray ?? throw Missing("clips")).Select(x => x?.ToString() ?? "").ToList();
+                double shift = J.Num(o, "shift") ?? 0;
+                int tshift = (int)(J.Num(o, "trackShift") ?? 0);
+                bool copy = o["copy"]?.GetValue<bool>() == true;
+                var items = ids.Select(id => p.FindClip(id)).ToList();
+                if (items.Count == 0) throw Missing("clips");
+                var moves = new List<(Track From, Clip Clip, Track To)>();
+                foreach (var (t, c) in items)
+                {
+                    int ti = p.Tracks.IndexOf(t) + tshift;
+                    if (ti < 0 || ti >= p.Tracks.Count) throw new DawException(Loc.T("err.trackShift"));
+                    var dest = p.Tracks[ti];
+                    if (dest.IsAudio != c.IsAudio) throw new DawException(Loc.T("err.clipKind", dest.Name));
+                    moves.Add((t, c, dest));
+                }
+                var placed = new List<(Track, Clip)>();
+                foreach (var (from, c, _) in moves) if (!copy) from.Clips.Remove(c);
+                foreach (var (_, c, dest) in moves)
+                {
+                    var m = copy ? CloneClip(c) : c;
+                    m.Start = c.Start + shift;
+                    ValidateClip(m);
+                    placed.Add((dest, m));
+                }
+                foreach (var (dest, m) in placed) { CheckOverlap(dest, m); dest.Clips.Add(m); }
+                foreach (var t in placed.Select(x => x.Item1).Distinct()) SortClips(t);
+                return Loc.T(copy ? "op.copyClips" : "op.moveClips", placed.Count);
+            }
+            case "pasteClips":
+            {
+                // 写しておいたクリップ（中身ごと）を、start から貼る。track は一番上のクリップを置くトラック
+                var arr = o["items"] as JsonArray ?? throw Missing("items");
+                double start = NeedPos(o, "start");
+                var top = p.FindTrack(J.Str(o, "track"));
+                int baseIdx = p.Tracks.IndexOf(top);
+                var placed = new List<(Track, Clip)>();
+                foreach (var it in arr.OfType<JsonObject>())
+                {
+                    int ti = baseIdx + (int)(J.Num(it, "row") ?? 0);
+                    if (ti < 0 || ti >= p.Tracks.Count) throw new DawException(Loc.T("err.trackShift"));
+                    var dest = p.Tracks[ti];
+                    var src = JsonSerializer.Deserialize<Clip>(it["clip"]?.ToJsonString() ?? throw Missing("clip"), ProjectIO.Options)!;
+                    if (dest.IsAudio != src.IsAudio) throw new DawException(Loc.T("err.clipKind", dest.Name));
+                    var c = CloneClip(src);
+                    c.Start = start + (J.Num(it, "offset") ?? 0);
+                    ValidateClip(c);
+                    CheckOverlap(dest, c);
+                    dest.Clips.Add(c);
+                    placed.Add((dest, c));
+                }
+                foreach (var t in placed.Select(x => x.Item1).Distinct()) SortClips(t);
+                return Loc.T("op.pasteClips", placed.Count, P(start));
+            }
+            case "removeClips":
+            {
+                var ids = (o["clips"] as JsonArray ?? throw Missing("clips")).Select(x => x?.ToString() ?? "").ToList();
+                foreach (var id in ids) { var (t, c) = p.FindClip(id); t.Clips.Remove(c); }
+                return Loc.T("op.removeClips", ids.Count);
             }
             case "splitClip":
             {

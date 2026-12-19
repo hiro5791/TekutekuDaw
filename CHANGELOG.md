@@ -7,7 +7,12 @@ The release workflow uses the section for the tagged version as the release note
 ## [Unreleased]
 
 ### Added
-- Metronome sound and volume in Recording settings: click, beep, wood block or cowbell, volume 0 to 100, with a "Try it" button. Also `daw rec-settings --metro-sound --metro-volume`.
+- Arrange view: select several clips by dragging a box from an empty spot, Ctrl+click or Ctrl+A; drag them together (Ctrl to copy), delete them, and copy, cut and paste them with Ctrl+C, Ctrl+X and Ctrl+V.
+- Duplicate track (Track menu, track name right-click, Ctrl+D): copies the sound, effects, mixer settings and automation. Also `daw duplicate-track`.
+- Edit menu: change the tempo or time signature from the cursor's bar.
+- File menu: export only the loop range as WAV or MP3. Also `daw export wav|mp3 <file> --from --to`.
+- Metronome settings are now their own dialog (right-click the Metronome button, or Playback → Metronome settings…), separate from Recording settings.
+- Metronome sound and volume: click, beep, wood block or cowbell, volume 0 to 100, with a "Try it" button. Also `daw rec-settings --metro-sound --metro-volume`.
 
 - Score view (Ctrl+4): shows the song as sheet music, one staff per instrument track, with key and time signatures, chords, markers, ties and beams. Click it to move the cursor; the playhead moves across it while playing. Notes are written as placed, down to thirty-second notes and sixteenth, eighth, quarter and half-note triplets (marked with a "3"); notes that fit no grid exactly go to the nearest sixteenth. Wide-range tracks such as two-handed piano get a grand staff, overlapping notes of different lengths are split into two voices, and dynamics come from note velocities. Out-of-key notes follow the chord or the melody's direction for sharps and flats. Drum tracks are written on a drum staff with x noteheads, feet in a stems-down voice; audio tracks are left out.
 - Articulations, slurs and pedal: double-click a note in the piano roll to give it staccato (played short), accent (played harder) or tenuto, to slur it to the next note, or to press or release the piano's sustain pedal there. "Pedal every bar" re-presses the pedal at each bar; it and "Remove all pedal" are also in the Track menu. They change the sound, show in the piano roll, and are written in the score, MusicXML (articulations, slurs, Ped. and *) and MIDI (the pedal as controller 64). Command line: `daw note-style`, `daw pedal`, and `--art`/`--slur` on `daw update-note`.

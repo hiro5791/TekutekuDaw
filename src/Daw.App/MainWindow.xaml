@@ -68,7 +68,7 @@
                     <TextBox x:Name="KeyBox" Width="42" LostFocus="KeyBox_Commit" KeyDown="Box_KeyDown" />
                     <Border Style="{StaticResource Sep}" />
                     <ToggleButton x:Name="LoopBtn" Click="Loop_Click" Style="{StaticResource Tog}" />
-                    <ToggleButton x:Name="MetroBtn" Click="Metro_Click" Style="{StaticResource Tog}" />
+                    <ToggleButton x:Name="MetroBtn" Click="Metro_Click" MouseRightButtonUp="Metro_RightClick" Style="{StaticResource Tog}" />
                     <ToggleButton x:Name="KeysBtn" Click="Keys_Click" Style="{StaticResource Tog}" />
                     <Border Style="{StaticResource Sep}" />
                     <Button x:Name="UndoBtn" Click="Undo_Click" Content="↶" FontSize="15" Padding="8,1" />

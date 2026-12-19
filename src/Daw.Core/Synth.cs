@@ -45,6 +45,21 @@ public static class Synth
         return trim ? TrimSilence(r.Buffer, (int)(new TempoMap(p).Seconds(p.NotesEnd) * SampleRate)) : r.Buffer;
     }
 
+    /// <summary>
+    /// from〜to（拍）の範囲だけを書き出す音（2026-12-19 ゆか「A の4つを足して」：範囲を決めて書き出す）。
+    /// 範囲の前から鳴っている音や響きはそのまま入り、範囲の終わりでぴったり切る。
+    /// </summary>
+    public static float[] RenderRange(Project p, double from, double to)
+    {
+        if (to <= from) throw new DawException(Loc.T("err.range"));
+        var all = Render(p, trim: false);
+        var tm = new TempoMap(p);
+        int a = (int)(tm.Seconds(from) * SampleRate) * 2, e = (int)(tm.Seconds(to) * SampleRate) * 2;
+        var r = new float[e - a];
+        if (a < all.Length) Array.Copy(all, a, r, 0, Math.Min(r.Length, all.Length - a));
+        return r;
+    }
+
     /// <summary>後ろの無音（-80 dB より小さい音）を切る。最後に聞こえる音の 0.2 秒後まで残し、minFrames より短くはしない。</summary>
     public static float[] TrimSilence(float[] buf, int minFrames)
     {

@@ -223,6 +223,7 @@ public partial class MainWindow : Window
     {
         _view = view;
         Settings.SetLastView(Session.FilePath, view, _trackId);
+        RefreshMenu();   // 編集のメニューは画面で変わる（ピアノロールは音、編曲画面はクリップ）
         ArrangeView.Visibility = view == "arrange" ? Visibility.Visible : Visibility.Collapsed;
         RollView.Visibility = view == "roll" ? Visibility.Visible : Visibility.Collapsed;
         MixerView.Visibility = view == "mixer" ? Visibility.Visible : Visibility.Collapsed;
@@ -841,6 +842,107 @@ public partial class MainWindow : Window
         Apply(new JsonObject { ["op"] = insert ? "insertBars" : "removeBars", ["bar"] = bar, ["count"] = count });
     }
 
+    /// <summary>カーソルのある小節からテンポを変える（空にすると、その小節のテンポの変わり目を消す）。</summary>
+    void ChangeTempoAtCursor()
+    {
+        var p = Session.Project;
+        var bar = p.BarAt(_cursor);
+        string current = Loc.N(new TempoMap(p).BpmAt(bar.Start));
+        string? s = InputDialog.Show(this, Loc.T("menu.tempoChange"), Loc.T("ui.tempoChangePrompt", bar.Bar), current);
+        if (s == null) return;
+        s = s.Trim();
+        if (s.Length == 0)
+        {
+            if (bar.Bar > 1 && p.Tempos.Any(t => Math.Abs(t.Beat - bar.Start) < 1e-6)) Apply(new JsonObject { ["op"] = "removeTempo", ["at"] = bar.Start });
+            return;
+        }
+        if (!double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double bpm)) { ShowError(Loc.T("err.tempoRange")); return; }
+        Apply(new JsonObject { ["op"] = "setTempo", ["bpm"] = bpm, ["at"] = bar.Start });
+    }
+
+    /// <summary>カーソルのある小節から拍子を変える（空にすると、その小節の拍子の変わり目を消す）。</summary>
+    void ChangeTimeSigAtCursor()
+    {
+        var p = Session.Project;
+        var bar = p.BarAt(_cursor);
+        string? s = InputDialog.Show(this, Loc.T("menu.timeSigChange"), Loc.T("ui.timeSigChangePrompt", bar.Bar), $"{bar.Num}/{bar.Den}");
+        if (s == null) return;
+        s = s.Trim();
+        if (s.Length == 0)
+        {
+            if (p.TimeSigs.Any(t => t.Bar == bar.Bar)) Apply(new JsonObject { ["op"] = "removeTimeSig", ["bar"] = bar.Bar });
+            return;
+        }
+        string[] a = s.Split('/');
+        if (a.Length != 2 || !int.TryParse(a[0].Trim(), out int num) || !int.TryParse(a[1].Trim(), out int den)) { ShowError(Loc.T("err.timeSig", s)); return; }
+        Apply(new JsonObject { ["op"] = "setTimeSig", ["bar"] = bar.Bar, ["num"] = num, ["den"] = den });
+    }
+
+    void DuplicateTrack(Track t)
+    {
+        if (!Apply(new JsonObject { ["op"] = "duplicateTrack", ["track"] = t.Id })) return;
+        int i = Session.Project.Tracks.FindIndex(x => x.Id == t.Id);
+        if (i >= 0 && i + 1 < Session.Project.Tracks.Count) { _trackId = Session.Project.Tracks[i + 1].Id; RefreshAll(); }
+    }
+
+    // ---- 編曲画面で選んだクリップのコピー・貼り付け ----
+    record CopiedClip(int Row, double Offset, string Json);
+    static List<CopiedClip> _copiedClips = [];
+
+    /// <summary>編曲画面のキー操作。処理したら true。</summary>
+    bool ArrangeKey(KeyEventArgs e)
+    {
+        var mod = Keyboard.Modifiers;
+        if (mod == ModifierKeys.Control)
+            switch (e.Key)
+            {
+                case Key.A: Arrange.SelectAll(); return true;
+                case Key.C: CopyClips(); return true;
+                case Key.X: if (CopyClips()) DeleteSelectedClips(); return true;
+                case Key.V: PasteClips(); return true;
+            }
+        if (Arrange.Sel.Count == 0) return false;
+        if (mod == ModifierKeys.None && e.Key == Key.Escape) { Arrange.ClearSel(); return true; }
+        if (mod == ModifierKeys.None && e.Key == Key.Delete) { DeleteSelectedClips(); return true; }
+        return false;
+    }
+
+    bool CopyClips()
+    {
+        var sel = Arrange.SelClips();
+        if (sel.Count == 0) return false;
+        int top = sel.Min(x => x.Row);
+        double first = sel.Min(x => x.Clip.Start);
+        _copiedClips = [.. sel.Select(x => new CopiedClip(x.Row - top, x.Clip.Start - first, System.Text.Json.JsonSerializer.Serialize(x.Clip, ProjectIO.Options)))];
+        StatusText.Text = Loc.T("msg.clipsCopied", _copiedClips.Count);
+        return true;
+    }
+
+    void DeleteSelectedClips()
+    {
+        var ids = Arrange.SelClips().Select(x => (JsonNode)x.Clip.Id).ToArray();
+        if (ids.Length == 0) return;
+        Apply(new JsonObject { ["op"] = "removeClips", ["clips"] = new JsonArray(ids) });
+        Arrange.ClearSel();
+    }
+
+    /// <summary>コピーしたクリップを、カーソルの位置・選んでいるトラックから貼り付けて、貼り付けたものを選ぶ。</summary>
+    void PasteClips()
+    {
+        if (_copiedClips.Count == 0) return;
+        var p = Session.Project;
+        var track = SelectedTrack ?? p.Tracks.FirstOrDefault();
+        if (track == null) return;
+        var before = p.Tracks.SelectMany(t => t.Clips).Select(c => c.Id).ToHashSet();
+        var items = new JsonArray();
+        foreach (var c in _copiedClips)
+            items.Add(new JsonObject { ["row"] = c.Row, ["offset"] = c.Offset, ["clip"] = JsonNode.Parse(c.Json) });
+        if (!Apply(new JsonObject { ["op"] = "pasteClips", ["track"] = track.Id, ["start"] = _cursor, ["items"] = items })) return;
+        Arrange.Sel.Clear();
+        foreach (var c in Session.Project.Tracks.SelectMany(t => t.Clips)) if (!before.Contains(c.Id)) Arrange.Sel.Add(c.Id);
+        Arrange.InvalidateVisual();
+    }
+
     /// <summary>カーソルのある小節から調を変える（空にすると、その小節の転調を消す）。</summary>
     void ChangeKeyAtCursor()
     {
@@ -947,6 +1049,7 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(name) && name != t.Name) Apply(new JsonObject { ["op"] = "setTrack", ["track"] = t.Id, ["name"] = name });
         });
         Item(menu, Loc.T("ui.automation"), () => EditAutomation(t.Id));
+        Item(menu, Loc.T("menu.duplicateTrack"), () => DuplicateTrack(t));
         if (i > 1) Item(menu, Loc.T("ui.moveUp"), () => Apply(new JsonObject { ["op"] = "moveTrack", ["track"] = t.Id, ["index"] = i - 1 }));
         if (i < Session.Project.Tracks.Count) Item(menu, Loc.T("ui.moveDown"), () => Apply(new JsonObject { ["op"] = "moveTrack", ["track"] = t.Id, ["index"] = i + 1 }));
         Item(menu, Loc.T("ui.deleteTrack"), () =>
@@ -1003,6 +1106,28 @@ public partial class MainWindow : Window
         finally { Mouse.OverrideCursor = null; }
     }
 
+    /// <summary>ループの範囲だけを WAV か MP3 で書き出す。</summary>
+    void ExportLoopRange(string ext)
+    {
+        if (Session.Project.Loop is not { } lp) { ShowError(Loc.T("err.noLoopRange")); return; }
+        var p = Session.Project;
+        string name = $"{p.Title} {p.FormatPos(lp.Start)}-{p.FormatPos(lp.End)}".Replace(':', '_');
+        Directory.CreateDirectory(Session.ExportDir);
+        var dlg = new SaveFileDialog
+        {
+            Filter = Loc.T(ext == ".mp3" ? "ui.fileMp3" : "ui.fileWav") + "|*" + ext, FileName = name + ext, InitialDirectory = Session.ExportDir,
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            AudioWriter.Write(dlg.FileName, Synth.RenderRange(p, lp.Start, lp.End));
+            StatusText.Text = Loc.T("msg.exportedRange", p.FormatPos(lp.Start), p.FormatPos(lp.End), dlg.FileName);
+        }
+        catch (Exception ex) when (ex is IOException or DawException or UnauthorizedAccessException) { StatusText.Text = ex.Message; }
+        finally { Mouse.OverrideCursor = null; }
+    }
+
     void ExportMp3() =>
         Export(Loc.T("ui.fileMp3") + "|*.mp3", ".mp3", path => AudioWriter.Write(path, Synth.Render(Session.Project)));
 
@@ -1043,6 +1168,7 @@ public partial class MainWindow : Window
         bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         if (MenuShortcut(e)) { e.Handled = true; return; }
         if (_view == "roll" && RollKey(e)) { e.Handled = true; return; }
+        if (_view == "arrange" && ArrangeKey(e)) { e.Handled = true; return; }
         if (KeyboardNote(e, true)) { e.Handled = true; return; }
         if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.Shift)
         {
@@ -1062,11 +1188,6 @@ public partial class MainWindow : Window
             // 再生中なら曲の頭から再生し直す（2026-12-19 ゆか「Home で曲の頭に戻ります。戻りません」。再生中は位置が動かなかった）
             SetCursor(0); Reveal(0);
             if (_player.IsPlaying && !IsRecording) Play(0);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Delete && _view == "arrange" && Arrange.SelClipId is { } id)
-        {
-            Apply(new JsonObject { ["op"] = "removeClip", ["clip"] = id });
             e.Handled = true;
         }
     }
