@@ -49,7 +49,7 @@
   "ui.history": "Historique",
   "ui.historyItem": "{0} : {1}",
   "ui.legend": "Bleu : notes placées par vous.  Orange : notes placées par Claude.",
-  "ui.hint": "Piano roll : cliquez pour placer une note. Faites glisser pour la déplacer, son bord droit pour changer la durée. Clic droit pour supprimer. Bande du haut : clic pour le curseur, double-clic pour un marqueur. Double-cliquez sur la bande des accords pour un accord. Double-clic sur une note : articulation, liaison, pédale. Ctrl+clic ou Ctrl+glisser pour sélectionner des notes et les déplacer ensemble. Haut/Bas change la hauteur ; Ctrl+C et Ctrl+V copient et collent. Glissez le long de la bande du haut pour définir la boucle ; L l’active ou la désactive.",
+  "ui.hint": "Piano roll : cliquez pour placer une note. Faites glisser pour la déplacer, son bord droit pour changer la durée. Clic droit pour supprimer. Bande du haut : clic pour le curseur, double-clic pour un marqueur. Double-cliquez sur la bande des accords pour un accord. Double-clic sur une note : articulation, liaison, pédale. Ctrl+clic ou Ctrl+glisser pour sélectionner des notes et les déplacer ensemble. Haut/Bas change la hauteur ; Ctrl+C et Ctrl+V copient et collent. Glissez le long de la bande du haut pour définir la boucle ; L l’active ou la désactive. Faites glisser avec le bouton droit depuis un endroit vide pour sélectionner les notes encadrées.",
   "ui.apiOn": "Commandes de Claude acceptées (port {0})",
   "ui.apiOff": "Commandes de Claude non acceptées (le port {0} est déjà utilisé)",
   "ui.fileWav": "Fichiers WAV",

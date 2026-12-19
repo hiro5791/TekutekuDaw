@@ -49,7 +49,7 @@
   "ui.history": "Cronologia",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Blu: note inserite da te.  Arancione: note inserite da Claude.",
-  "ui.hint": "Piano roll: clic per aggiungere una nota. Trascina per spostarla, trascina il bordo destro per cambiarne la durata. Clic destro per eliminarla. Striscia in alto: clic per il cursore, doppio clic per un marker. Doppio clic sulla striscia degli accordi per un accordo. Doppio clic su una nota: articolazione, legatura, pedale. Ctrl+clic o Ctrl+trascina per selezionare le note e spostarle insieme. Su/Giù cambia l’altezza; Ctrl+C e Ctrl+V copiano e incollano. Trascina lungo la fascia in alto per impostare il loop; L lo attiva o disattiva.",
+  "ui.hint": "Piano roll: clic per aggiungere una nota. Trascina per spostarla, trascina il bordo destro per cambiarne la durata. Clic destro per eliminarla. Striscia in alto: clic per il cursore, doppio clic per un marker. Doppio clic sulla striscia degli accordi per un accordo. Doppio clic su una nota: articolazione, legatura, pedale. Ctrl+clic o Ctrl+trascina per selezionare le note e spostarle insieme. Su/Giù cambia l’altezza; Ctrl+C e Ctrl+V copiano e incollano. Trascina lungo la fascia in alto per impostare il loop; L lo attiva o disattiva. Trascina con il tasto destro da uno spazio vuoto per selezionare le note nel riquadro.",
   "ui.apiOn": "Comandi da Claude accettati (porta {0})",
   "ui.apiOff": "Comandi da Claude non accettati (la porta {0} è in uso)",
   "ui.fileWav": "File WAV",

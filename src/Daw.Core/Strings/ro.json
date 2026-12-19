@@ -49,7 +49,7 @@
   "ui.history": "Istoric",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Albastru: note puse de tine.  Portocaliu: note puse de Claude.",
-  "ui.hint": "Piano roll: clic pentru a adăuga o notă. Trage pentru a muta, trage marginea dreaptă pentru a schimba durata. Clic dreapta pentru a șterge. Banda de sus: clic pentru cursor, dublu clic pentru un marker. Dublu clic pe banda de acorduri pentru un acord. Dublu clic pe o notă: articulație, legato, pedală. Ctrl+clic sau Ctrl+tragere selectează note ca să le muți împreună. Sus/Jos schimbă înălțimea; Ctrl+C și Ctrl+V copiază și lipesc. Trage de-a lungul benzii de sus pentru zona buclei; L pornește și oprește bucla.",
+  "ui.hint": "Piano roll: clic pentru a adăuga o notă. Trage pentru a muta, trage marginea dreaptă pentru a schimba durata. Clic dreapta pentru a șterge. Banda de sus: clic pentru cursor, dublu clic pentru un marker. Dublu clic pe banda de acorduri pentru un acord. Dublu clic pe o notă: articulație, legato, pedală. Ctrl+clic sau Ctrl+tragere selectează note ca să le muți împreună. Sus/Jos schimbă înălțimea; Ctrl+C și Ctrl+V copiază și lipesc. Trage de-a lungul benzii de sus pentru zona buclei; L pornește și oprește bucla. Trage cu butonul drept dintr-un loc gol pentru a selecta notele din chenar.",
   "ui.apiOn": "Se acceptă comenzi de la Claude (portul {0})",
   "ui.apiOff": "Nu se acceptă comenzi de la Claude (portul {0} este ocupat)",
   "ui.fileWav": "Fișiere WAV",

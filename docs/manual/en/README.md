@@ -110,7 +110,7 @@ The piano roll edits the notes of the selected track on a grid: time runs left t
 | Change its length | Drag the note's right edge |
 | Delete it | Right-click the note |
 | Add articulation, slur or pedal | Double-click the note (choose from the menu) |
-| Select notes | Ctrl+click a note (again to deselect), Ctrl+drag from an empty spot to draw a box, or Ctrl+A for all |
+| Select notes | Right-drag from an empty spot to draw a box, Ctrl+click a note (again to deselect), Ctrl+drag from an empty spot to draw a box, or Ctrl+A for all |
 | Move selected notes together | Drag any selected note. Up/Down moves them a semitone (Shift+Up/Down an octave), Left/Right one grid step |
 | Delete selected notes | Delete |
 | Copy and paste | Ctrl+C copies, Ctrl+V pastes at the cursor (Ctrl+X cuts) |

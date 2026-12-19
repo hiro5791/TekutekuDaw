@@ -49,7 +49,7 @@
   "ui.history": "Historial",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Azul: notas que colocaste tú.  Naranja: notas que colocó Claude.",
-  "ui.hint": "Piano roll: haz clic para colocar una nota. Arrastra para moverla y arrastra su borde derecho para cambiar la duración. Clic derecho para borrarla. Franja superior: clic para el cursor, doble clic para un marcador. Doble clic en la franja de acordes para un acorde. Doble clic en una nota: articulación, ligadura y pedal. Ctrl+clic o Ctrl+arrastrar para seleccionar notas y moverlas juntas. Arriba/Abajo cambia la altura; Ctrl+C y Ctrl+V copian y pegan. Arrastra por la franja superior para fijar el bucle; L lo activa o desactiva.",
+  "ui.hint": "Piano roll: haz clic para colocar una nota. Arrastra para moverla y arrastra su borde derecho para cambiar la duración. Clic derecho para borrarla. Franja superior: clic para el cursor, doble clic para un marcador. Doble clic en la franja de acordes para un acorde. Doble clic en una nota: articulación, ligadura y pedal. Ctrl+clic o Ctrl+arrastrar para seleccionar notas y moverlas juntas. Arriba/Abajo cambia la altura; Ctrl+C y Ctrl+V copian y pegan. Arrastra por la franja superior para fijar el bucle; L lo activa o desactiva. Arrastra con el botón derecho desde un espacio vacío para seleccionar las notas del recuadro.",
   "ui.apiOn": "Aceptando órdenes de Claude (puerto {0})",
   "ui.apiOff": "No se aceptan órdenes de Claude (el puerto {0} está en uso)",
   "ui.fileWav": "Archivos WAV",

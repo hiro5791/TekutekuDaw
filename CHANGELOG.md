@@ -7,6 +7,7 @@ The release workflow uses the section for the tagged version as the release note
 ## [Unreleased]
 
 ### Added
+- Piano roll: right-drag from an empty spot to select the notes inside a box (Ctrl keeps the earlier selection).
 - Arrange view: select several clips by dragging a box from an empty spot, Ctrl+click or Ctrl+A; drag them together (Ctrl to copy), delete them, and copy, cut and paste them with Ctrl+C, Ctrl+X and Ctrl+V.
 - Duplicate track (Track menu, track name right-click, Ctrl+D): copies the sound, effects, mixer settings and automation. Also `daw duplicate-track`.
 - Edit menu: change the tempo or time signature from the cursor's bar.

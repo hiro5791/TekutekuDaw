@@ -49,7 +49,7 @@
   "ui.history": "Előzmények",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Kék: a te hangjaid.  Narancs: Claude hangjai.",
-  "ui.hint": "Piano roll: kattintással hangot adsz hozzá. Húzással mozgatod, a jobb szél húzásával átméretezed. Jobb kattintással törlöd. Felső csík: kattintás = kurzor, dupla kattintás = jelölő. Dupla kattintás az akkordcsíkon = akkord. Dupla kattintás egy hangon: artikuláció, kötőív, pedál. Ctrl+kattintás vagy Ctrl+húzás kijelöli a hangokat, és együtt mozgathatók. Fel/le a hangmagasságot változtatja; Ctrl+C és Ctrl+V másol és beilleszt. A felső sávon húzva állíthatod az ismétlés tartományát; L be- és kikapcsolja.",
+  "ui.hint": "Piano roll: kattintással hangot adsz hozzá. Húzással mozgatod, a jobb szél húzásával átméretezed. Jobb kattintással törlöd. Felső csík: kattintás = kurzor, dupla kattintás = jelölő. Dupla kattintás az akkordcsíkon = akkord. Dupla kattintás egy hangon: artikuláció, kötőív, pedál. Ctrl+kattintás vagy Ctrl+húzás kijelöli a hangokat, és együtt mozgathatók. Fel/le a hangmagasságot változtatja; Ctrl+C és Ctrl+V másol és beilleszt. A felső sávon húzva állíthatod az ismétlés tartományát; L be- és kikapcsolja. Üres helyről jobb gombbal húzva kijelölheti a keretbe eső hangokat.",
   "ui.apiOn": "Claude parancsainak fogadása bekapcsolva ({0}. port)",
   "ui.apiOff": "Claude parancsait nem fogadja (a {0}. port foglalt)",
   "ui.fileWav": "WAV-fájlok",

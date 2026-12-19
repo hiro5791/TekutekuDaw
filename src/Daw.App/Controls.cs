@@ -256,7 +256,15 @@ public class PianoRollControl : TimelineControl
         var hit = Hit(pt);
         if (e.ChangedButton == MouseButton.Right)
         {
-            if (hit is { } r) Apply(new JsonObject { ["op"] = "removeNotes", ["track"] = t.Id, ["ids"] = new JsonArray(r.Note.Id) });
+            if (hit is { } r) { Apply(new JsonObject { ["op"] = "removeNotes", ["track"] = t.Id, ["ids"] = new JsonArray(r.Note.Id) }); return; }
+            // 空いた所から右ボタンでドラッグすると、囲んだ音を選ぶ（2026-12-19 ゆか「ドラッグで範囲を選んで選択も出来た方がいい」）。
+            // Ctrl を押していなければ、前に選んでいた音は外す
+            if (Layout.Drum) return;
+            if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Sel.Clear();
+            _band = true; _bandA = _bandB = pt;
+            CaptureMouse();
+            InvalidateVisual();
+            e.Handled = true;
             return;
         }
         if (e.ChangedButton != MouseButton.Left) return;
@@ -357,7 +365,7 @@ public class PianoRollControl : TimelineControl
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         if (HeaderUp(e)) return;
-        if (e.ChangedButton == MouseButton.Left && _band)
+        if (_band && e.ChangedButton is MouseButton.Left or MouseButton.Right)
         {
             _band = false;
             ReleaseMouseCapture();

@@ -49,7 +49,7 @@
   "ui.history": "Historie",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Modrá: noty, které jste vložili vy.  Oranžová: noty, které vložil Claude.",
-  "ui.hint": "Piano roll: kliknutím vložíte notu. Tažením ji přesunete, tažením za pravý okraj změníte délku. Pravým tlačítkem ji smažete. Horní pruh: kliknutím nastavíte kurzor, dvojklikem vložíte značku. Dvojklikem na pruh akordů vložíte akord. Dvojklik na notu: artikulace, oblouk, pedál. Ctrl+klik nebo Ctrl+tažení vybere noty, které pak posunete najednou. Šipky nahoru/dolů mění výšku; Ctrl+C a Ctrl+V kopírují a vkládají. Tažením po horním pruhu nastavíte smyčku; L ji zapíná a vypíná.",
+  "ui.hint": "Piano roll: kliknutím vložíte notu. Tažením ji přesunete, tažením za pravý okraj změníte délku. Pravým tlačítkem ji smažete. Horní pruh: kliknutím nastavíte kurzor, dvojklikem vložíte značku. Dvojklikem na pruh akordů vložíte akord. Dvojklik na notu: artikulace, oblouk, pedál. Ctrl+klik nebo Ctrl+tažení vybere noty, které pak posunete najednou. Šipky nahoru/dolů mění výšku; Ctrl+C a Ctrl+V kopírují a vkládají. Tažením po horním pruhu nastavíte smyčku; L ji zapíná a vypíná. Tažením pravým tlačítkem z prázdného místa vyberete noty v rámečku.",
   "ui.apiOn": "Příkazy od Claude se přijímají (port {0})",
   "ui.apiOff": "Příkazy od Claude se nepřijímají (port {0} je obsazený)",
   "ui.fileWav": "Soubory WAV",

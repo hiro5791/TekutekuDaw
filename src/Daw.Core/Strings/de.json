@@ -49,7 +49,7 @@
   "ui.history": "Verlauf",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Blau: von dir gesetzte Noten.  Orange: von Claude gesetzte Noten.",
-  "ui.hint": "Pianorolle: Klicken setzt eine Note. Ziehen verschiebt sie, Ziehen am rechten Rand ändert die Länge. Rechtsklick löscht. Obere Leiste: Klick setzt den Cursor, Doppelklick einen Marker. Doppelklick auf die Akkordleiste setzt einen Akkord. Doppelklick auf eine Note: Artikulation, Bindebogen, Pedal. Strg+Klick oder Strg+Ziehen wählt Noten aus, die man gemeinsam verschiebt. Pfeil auf/ab ändert die Tonhöhe; Strg+C und Strg+V kopieren und einfügen. Über das obere Band ziehen legt den Schleifenbereich fest; L schaltet die Schleife ein und aus.",
+  "ui.hint": "Pianorolle: Klicken setzt eine Note. Ziehen verschiebt sie, Ziehen am rechten Rand ändert die Länge. Rechtsklick löscht. Obere Leiste: Klick setzt den Cursor, Doppelklick einen Marker. Doppelklick auf die Akkordleiste setzt einen Akkord. Doppelklick auf eine Note: Artikulation, Bindebogen, Pedal. Strg+Klick oder Strg+Ziehen wählt Noten aus, die man gemeinsam verschiebt. Pfeil auf/ab ändert die Tonhöhe; Strg+C und Strg+V kopieren und einfügen. Über das obere Band ziehen legt den Schleifenbereich fest; L schaltet die Schleife ein und aus. Mit der rechten Maustaste von einer leeren Stelle ziehen, um die Noten im Rahmen auszuwählen.",
   "ui.apiOn": "Befehle von Claude werden angenommen (Port {0})",
   "ui.apiOff": "Befehle von Claude werden nicht angenommen (Port {0} ist belegt)",
   "ui.fileWav": "WAV-Dateien",

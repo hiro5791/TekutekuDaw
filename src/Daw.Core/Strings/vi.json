@@ -49,7 +49,7 @@
   "ui.history": "Lịch sử",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Xanh dương: nốt bạn đặt.  Cam: nốt Claude đặt.",
-  "ui.hint": "Piano roll: nhấp để đặt nốt. Kéo để di chuyển, kéo mép phải để đổi độ dài. Nhấp chuột phải để xóa. Dải trên cùng: nhấp để đặt con trỏ, nhấp đúp để đặt marker. Nhấp đúp vào dải hợp âm để đặt hợp âm. Nhấp đúp vào nốt: kỹ thuật, luyến, pedal. Ctrl+nhấp hoặc Ctrl+kéo để chọn nốt và di chuyển cùng lúc. Lên/Xuống đổi cao độ; Ctrl+C và Ctrl+V để sao chép và dán. Kéo dọc dải trên cùng để đặt vùng lặp; L để bật hoặc tắt lặp.",
+  "ui.hint": "Piano roll: nhấp để đặt nốt. Kéo để di chuyển, kéo mép phải để đổi độ dài. Nhấp chuột phải để xóa. Dải trên cùng: nhấp để đặt con trỏ, nhấp đúp để đặt marker. Nhấp đúp vào dải hợp âm để đặt hợp âm. Nhấp đúp vào nốt: kỹ thuật, luyến, pedal. Ctrl+nhấp hoặc Ctrl+kéo để chọn nốt và di chuyển cùng lúc. Lên/Xuống đổi cao độ; Ctrl+C và Ctrl+V để sao chép và dán. Kéo dọc dải trên cùng để đặt vùng lặp; L để bật hoặc tắt lặp. Kéo bằng nút phải từ chỗ trống để chọn các nốt trong khung.",
   "ui.apiOn": "Đang nhận lệnh từ Claude (cổng {0})",
   "ui.apiOff": "Không nhận lệnh từ Claude (cổng {0} đang được dùng)",
   "ui.fileWav": "Tệp WAV",

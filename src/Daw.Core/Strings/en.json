@@ -49,7 +49,7 @@
   "ui.history": "History",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Blue: notes you placed.  Orange: notes Claude placed.",
-  "ui.hint": "Piano roll: click to add a note (drag right to set its length). Drag to move, drag the right edge to resize. Right-click to delete. Top strip: click for the cursor, double-click for a marker. Double-click the chord strip for a chord. Double-click a note for articulation, slur and pedal. Ctrl+click or Ctrl+drag to select notes and move them together. Up/Down changes pitch; Ctrl+C and Ctrl+V copy and paste. Drag along the top band to set a loop range; L turns looping on and off.",
+  "ui.hint": "Piano roll: click to add a note (drag right to set its length). Drag to move, drag the right edge to resize. Right-click to delete. Top strip: click for the cursor, double-click for a marker. Double-click the chord strip for a chord. Double-click a note for articulation, slur and pedal. Ctrl+click or Ctrl+drag to select notes and move them together. Up/Down changes pitch; Ctrl+C and Ctrl+V copy and paste. Drag along the top band to set a loop range; L turns looping on and off. Right-drag from an empty spot to select the notes inside the box.",
   "ui.apiOn": "Accepting commands from Claude (port {0})",
   "ui.apiOff": "Not accepting commands from Claude (port {0} is in use)",
   "ui.fileWav": "WAV files",

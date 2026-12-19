@@ -49,7 +49,7 @@
   "ui.history": "Riwayat",
   "ui.historyItem": "{0}: {1}",
   "ui.legend": "Biru: not yang Anda letakkan.  Oranye: not yang diletakkan Claude.",
-  "ui.hint": "Piano roll: klik untuk menambah not. Seret untuk memindahkan, seret tepi kanan untuk mengubah panjang. Klik kanan untuk menghapus. Strip atas: klik untuk kursor, klik ganda untuk marker. Klik ganda strip akor untuk menambah akor. Klik ganda pada not: artikulasi, slur, pedal. Ctrl+klik atau Ctrl+seret untuk memilih not lalu memindahkannya bersama. Atas/Bawah mengubah tinggi nada; Ctrl+C dan Ctrl+V menyalin dan menempel. Seret di sepanjang pita atas untuk rentang pengulangan; L menyalakan dan mematikannya.",
+  "ui.hint": "Piano roll: klik untuk menambah not. Seret untuk memindahkan, seret tepi kanan untuk mengubah panjang. Klik kanan untuk menghapus. Strip atas: klik untuk kursor, klik ganda untuk marker. Klik ganda strip akor untuk menambah akor. Klik ganda pada not: artikulasi, slur, pedal. Ctrl+klik atau Ctrl+seret untuk memilih not lalu memindahkannya bersama. Atas/Bawah mengubah tinggi nada; Ctrl+C dan Ctrl+V menyalin dan menempel. Seret di sepanjang pita atas untuk rentang pengulangan; L menyalakan dan mematikannya. Seret dengan tombol kanan dari tempat kosong untuk memilih not di dalam kotak.",
   "ui.apiOn": "Menerima perintah dari Claude (port {0})",
   "ui.apiOff": "Tidak menerima perintah dari Claude (port {0} sedang dipakai)",
   "ui.fileWav": "File WAV",
