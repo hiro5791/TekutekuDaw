@@ -131,7 +131,7 @@
   "ui.fxReset": "Kembalikan ke default",
   "ui.fxListenHint": "Geser kontrol saat pemutaran untuk langsung mendengar perubahannya. OK menyimpannya.",
   "ui.hintMixer": "Mixer: efek berjalan dari atas ke bawah. Slider \"→ bus\" mengirim ke reverb dan bus lain. Klik dua kali slider untuk mereset.",
-  "ui.hintScore": "Partitur: klik untuk menaruh kursor. Posisi dan panjang not disesuaikan per ketukan ke not 1/16 atau triol. Drum ditulis di paranada drum dengan kepala not berbentuk x.",
+  "ui.hintScore": "Partitur: klik untuk menaruh kursor. Not ditulis sesuai yang ditempatkan, sampai not 1/32 dan triol. Trek dengan rentang lebar seperti piano memakai paranada ganda, not yang bertumpuk ditulis dua suara, dan dinamika ditampilkan. Drum memakai paranada drum dengan kepala not berbentuk x.",
   "ui.automation": "Otomasi…",
   "ui.autoAddHere": "Tambahkan nilai saat ini di posisi kursor",
   "ui.autoRange": "Rentang {0} sampai {1}   Nilai saat ini {2}",

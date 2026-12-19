@@ -131,7 +131,7 @@
   "ui.fxReset": "Ripristina predefiniti",
   "ui.fxListenHint": "Muovi i controlli durante la riproduzione per sentire subito la modifica. OK la conferma.",
   "ui.hintMixer": "Mixer: gli effetti agiscono dall'alto verso il basso. Gli slider \"→ bus\" inviano al riverbero e agli altri bus. Doppio clic su uno slider per ripristinarlo.",
-  "ui.hintScore": "Spartito: clic per posizionare il cursore. Posizione e durata delle note vengono adattate, tempo per tempo, ai sedicesimi o alle terzine. La batteria è scritta su un rigo per batteria con teste a x.",
+  "ui.hintScore": "Spartito: clic per posizionare il cursore. Le note sono scritte come inserite, fino a biscrome e terzine. Le tracce di ampia estensione come il pianoforte hanno un doppio pentagramma, le note sovrapposte due voci, e la dinamica è indicata. La batteria usa un rigo per batteria con teste a x.",
   "ui.automation": "Automazione…",
   "ui.autoAddHere": "Aggiungi il valore attuale al cursore",
   "ui.autoRange": "Intervallo da {0} a {1}   Valore attuale {2}",

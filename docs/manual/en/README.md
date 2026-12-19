@@ -164,9 +164,13 @@ Here the value stays at 0.8 until bar 9, then moves smoothly down to 0.2 by bar 
 Click "Score" (Ctrl+4) to see the song as sheet music.
 
 - Each track gets its own staff. Low tracks (such as bass) use the bass clef; the others use the treble clef. Audio tracks are not shown.
-- Drum tracks are written on a drum staff: kick in the bottom space, snare in the middle space, toms around it, and hi-hat, ride and crash near the top with x noteheads. A drum hit is about when it is struck, so its length is written as "until the next hit, at most to the next beat".
+- A track with a wide range and plenty of notes both above and below middle C (C4), such as two-handed piano, is written on a grand staff: treble clef above, bass clef below, split at middle C.
+- When notes of different lengths overlap (a melody moving over a held note, for example), they are written in two voices: an upper voice with stems up and a lower voice with stems down.
+- Drum tracks are written on a drum staff: kick in the bottom space, snare in the middle space, toms around it, and hi-hat, ride, crash and other cymbals near the top with x noteheads. Hand-played sounds have stems up; foot-played ones (kick, pedal hi-hat) are a separate voice with stems down. A drum hit is about when it is struck, so its length is written as "until the next hit, at most to the next beat".
 - The key signature comes from the Key box and the time signature from the time signature box. Chords are written above the staff and markers in boxes.
-- Note positions and lengths are fitted, beat by beat, to whichever grid matches best: sixteenth notes or triplets (eighth-note and sixteenth-note triplets, and quarter-note triplets spanning two beats). Triplets get a "3". Notes that cross a barline, or keep sounding while other notes start, are written with ties.
+- Notes are written as placed, with values down to thirty-second notes and triplets (sixteenth, eighth, quarter and half-note triplets). Triplets get a "3". Notes that fit no grid exactly, such as notes played in on a keyboard, are moved to the nearest sixteenth. Notes that cross a barline are written with ties.
+- Dynamics (pp, p, mp, mf, f, ff) are worked out bar by bar from how hard the notes are played, and written where they change.
+- A note outside the key is spelled to match the chord when it belongs to the chord (G# under an E chord); otherwise it is a sharp when the next note goes up and a flat when it goes down.
 - Click the score to move the cursor there; Space plays from that point. While playing, a red line moves across the score.
 - You cannot write notes on the score. Place them in the piano roll.
 
@@ -242,7 +246,7 @@ Exports go to the project's Exports folder unless you choose another place.
 - **Export WAV** (Ctrl+E): an audio file you can use in other apps or in videos.
 - **Export MP3**: a smaller audio file, handy for email or a blog (it uses the MP3 encoder built into Windows).
 - **Export each track as WAV**: one WAV per track, in a "song name stems" folder inside Exports. Every file starts at the top of the song and has the same length, so lining them up in another app gives you the original song. Muted tracks are skipped.
-- **Export score (MusicXML)**: a score file for notation apps, with notes, rests, ties, triplets, key and time signatures, chords, markers, tempo and drum parts (see the Score section).
+- **Export score (MusicXML)**: a score file for notation apps, with notes, rests, ties, triplets, dynamics, key and time signatures, chords, markers, tempo, grand staves, two voices and drum parts (see the Score section).
 - **Print score** (Ctrl+P): prints the score. Choose "Microsoft Print to PDF" to get a PDF.
 - **Export MIDI**: note data that other music apps (such as Waveform Free) can open. It includes the tempo, time signatures, markers and each track's notes. Drums are written with the standard MIDI drum numbers.
 

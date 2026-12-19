@@ -10,7 +10,7 @@ namespace Tekuteku.Daw;
 
 // 楽譜（五線譜）。曲のデータから小節・音符・休符を組み立て、MusicXML で書き出し、画面と印刷に描く。
 // 2026-12-19 ゆか「楽譜で書き出す機能を足してください」「楽譜を表示する機能も足して下さい」。
-// 単位は4分音符＝12。音の位置と長さは、拍ごとに16分音符か3連符の刻みに合わせる。ドラムはドラム譜で書く。
+// 単位は4分音符＝24。音の位置と長さは、32分音符・各種の3連符の刻みに合わせる。ピアノなどは大譜表、重なる音は2声部、強弱も書く。ドラムはドラム譜で書く。
 
 public enum ClefKind { Treble, Bass, Percussion }
 
@@ -27,10 +27,11 @@ public sealed class ScoreNote
 
 public sealed class ScoreEvent
 {
-    public int Start, Dur;       // 小節の頭からの位置と長さ（4分音符＝12）
-    public int Type;             // 点の無い長さ：16 全・8 2分・4 4分・2 8分・1 16分
+    public int Start, Dur;       // 小節の頭からの位置と長さ（4分音符＝24）
+    public int Type;             // 点の無い長さ（32分音符いくつ分か）：32 全・16 2分・8 4分・4 8分・2 16分・1 32分
     public bool Dot;
     public bool FullBar;         // 小節まるごとの休符
+    public int Voice = 1;        // 声部：1 上（符幹が上）、2 下（符幹が下）
     /// <summary>3連符のまとまり（0 は3連符でない。同じ番号が1つのまとまり）</summary>
     public int Tuplet;
     public bool TupletStart, TupletStop;
@@ -42,9 +43,13 @@ public sealed class ScoreMeasure
 {
     public int Bar;              // 1 から
     public double StartBeat;
-    public int Num, Den, Len;    // Len：小節の長さ（4分音符＝12）
+    public int Num, Den, Len;    // Len：小節の長さ（4分音符＝24）
     public bool NewTime;
     public List<ScoreEvent> Events = [];
+    /// <summary>この小節で変わる強弱（pp・p・mp・mf・f・ff）と、その位置</summary>
+    public string? Dynamic;
+    public int DynamicPos;
+    public bool TwoVoices => Events.Any(e => e.Voice == 2);
 }
 
 public sealed class ScorePart
@@ -52,13 +57,15 @@ public sealed class ScorePart
     public string Name = "";
     public ClefKind Clef;
     public bool Drums => Clef == ClefKind.Percussion;
+    /// <summary>大譜表の上の段なら 1、下の段なら 2、1段だけなら 0</summary>
+    public int Staff;
     public List<ScoreMeasure> Measures = [];
 }
 
 public sealed class Score
 {
-    /// <summary>4分音符の長さ。16分音符（3）と3連符（8分の3連＝4、16分の3連＝2）の両方を整数で表せる。</summary>
-    public const int Div = 12;
+    /// <summary>4分音符の長さ。32分音符（3）と3連符（16分の3連＝4、8分の3連＝8、4分の3連＝16、2分の3連＝32）を整数で表せる。</summary>
+    public const int Div = 24;
 
     public string Title = "";
     public int Fifths;
@@ -101,88 +108,181 @@ public sealed class Score
             s.Tempos.Add(p.Tempos.Where(t => Exact(t.Beat) >= bs && Exact(t.Beat) < bs + len && t.Beat > 1e-9).OrderBy(t => t.Beat)
                 .Select(t => (Exact(t.Beat) - bs, t.Bpm)).ToList());
         }
-        foreach (var t in tracks) s.Parts.Add(BuildPart(t, bars, s.Fifths));
-        if (s.Parts.Count == 0) s.Parts.Add(BuildPart(new Track { Name = "" }, bars, s.Fifths));
+        var chords = p.Chords.Select(c => (S: Exact(c.Start), E: Exact(c.Start + c.Length), c.Name)).ToList();
+        foreach (var t in tracks) s.Parts.AddRange(BuildTrack(t, bars, s.Fifths, chords));
+        if (s.Parts.Count == 0) s.Parts.AddRange(BuildTrack(new Track { Name = "" }, bars, s.Fifths, chords));
         return s;
     }
 
     static int Len(BarInfo b) => Math.Max(1, (int)Math.Round(b.Length * Div));
 
-    /// <summary>拍ごとの刻み：3＝16分音符、4＝8分の3連符、2＝16分の3連符。その拍の音の位置にいちばん合う刻みを選ぶ。</summary>
-    static Dictionary<int, int> Grids(IEnumerable<double> points, List<BarInfo> bars)
+    /// <summary>刻みの区間。G：刻み（4分音符＝24）、Glen：3連符のまとまりの長さ（0 は3連符でない）。</summary>
+    readonly record struct Region(int S, int E, int G, int Glen);
+
+    const double Tol = 0.5;   // ぴったり合うとみなすずれ（4分音符＝24 で 0.5、約50分の1拍）
+
+    static bool Fits(IEnumerable<double> us, double unit) => us.All(u => Math.Abs(u - Math.Round(u / unit) * unit) <= Tol);
+
+    /// <summary>
+    /// 刻みを決める。まず、2拍・4拍に3つの3連符（4分の3連・2分の3連）がぴったり合う所を探し、残りは拍ごとに、
+    /// 16分音符・8分の3連・16分の3連・32分音符のうち、どの音もぴったり合ういちばん粗い刻みを選ぶ。
+    /// どれにもぴったり合わない拍（鍵盤で録った少しずれた音など）は16分音符に寄せる。
+    /// </summary>
+    static List<Region> Regions(List<double> points, List<BarInfo> bars)
     {
-        var byBeat = points.Where(x => x >= 0).GroupBy(x => (int)Math.Floor(x + 1e-9));
-        var r = new Dictionary<int, int>();
-        foreach (var g in byBeat)
+        var us = points.Select(x => x * Div).OrderBy(u => u).ToArray();
+        IEnumerable<double> Inside(int a, int z) => us.Where(u => u > a + Tol && u < z - Tol).Select(u => u - a);
+        var r = new List<Region>();
+        foreach (var b in bars)
         {
-            // 3連符にするのは、16分音符の刻みでは合わない音があり、3連符の刻みならどの音もほぼぴったり合うときだけ
-            //（鍵盤で録った少しずれた音を3連符にしないため）
-            double MaxErr(int grid) => g.Max(x => { double u = (x - g.Key) * Div; return Math.Abs(u - Math.Round(u / grid) * grid); });
-            int best = 3;
-            if (MaxErr(3) > 0.6)
-                foreach (int grid in new[] { 4, 2 })
-                    if (MaxErr(grid) <= 0.4) { best = grid; break; }
-            r[g.Key] = best;
-        }
-        // 4分の3連符（2拍に3つ）：偶数の拍から2拍が、2拍を3つに分けた刻みにぴったり合うなら、2拍で1つのまとまりにする（8＝前の拍、9＝後ろの拍）
-        foreach (var b0 in r.Keys.ToList())
-        {
-            // 小節の中で、小節の頭から偶数拍めに始まり、同じ小節に収まる2拍だけ
-            var bar = bars.LastOrDefault(x => x.Start <= b0 + 1e-9);
-            if (bar.Length == 0 || Math.Abs(bar.Start - Math.Round(bar.Start)) > 1e-9 || ((int)Math.Round(b0 - bar.Start)) % 2 != 0 || b0 + 2 > bar.Start + bar.Length + 1e-9 || bar.Den != 4) continue;
-            if (r.TryGetValue(b0, out var g0) && g0 is 8 or 9) continue;
-            var pts = byBeat.Where(g => g.Key == b0 || g.Key == b0 + 1).SelectMany(g => g)
-                .Select(x => (x - b0) * Div).Where(u => u > 0.5 && u < 2 * Div - 0.5).ToList();
-            if (pts.Count == 0 || pts.All(u => Math.Abs(u - Math.Round(u / 3) * 3) < 0.5)) continue;
-            if (pts.All(u => Math.Abs(u - Math.Round(u / 8) * 8) < 0.5)) { r[b0] = 8; r[b0 + 1] = 9; }
+            int bs = Exact(b.Start), be = bs + Len(b);
+            var claimed = new List<Region>();
+            if (b.Den <= 4)
+                foreach (int span in new[] { 4, 2 })
+                    for (int a = bs; a + span * Div <= be; a += Div)
+                    {
+                        int z = a + span * Div;
+                        if (claimed.Any(c => c.S < z && a < c.E)) continue;
+                        var ins = Inside(a, z).ToList();
+                        int unit = span * Div / 3;
+                        if (ins.Count == 0 || !Fits(ins, unit) || Fits(ins, 3)) continue;
+                        claimed.Add(new Region(a, z, unit, span * Div));
+                    }
+            for (int a = bs; a < be; a += Div)
+            {
+                int z = Math.Min(a + Div, be);
+                if (claimed.Any(c => c.S <= a && a < c.E)) continue;
+                var ins = Inside(a, z).ToList();
+                Region reg = ins.Count == 0 || Fits(ins, 6) ? new(a, z, 6, 0)
+                    : z - a == Div && Fits(ins, 8) ? new(a, z, 8, Div)
+                    : z - a == Div && Fits(ins, 4) ? new(a, z, 4, Div / 2)
+                    : Fits(ins, 3) ? new(a, z, 3, 0)
+                    : new(a, z, 6, 0);
+                claimed.Add(reg);
+            }
+            r.AddRange(claimed.OrderBy(c => c.S));
         }
         return r;
     }
 
-    static ScorePart BuildPart(Track t, List<BarInfo> bars, int fifths)
+    static Region RegionAt(List<Region> rs, int u)
+    {
+        foreach (var r in rs) if (u >= r.S && u < r.E) return r;
+        return rs.Count > 0 && u >= rs[^1].E ? new Region(rs[^1].E, int.MaxValue, 6, 0) : new Region(0, int.MaxValue, 6, 0);
+    }
+
+    static int Snap(List<Region> rs, double beat)
+    {
+        double u = beat * Div;
+        var r = RegionAt(rs, (int)Math.Floor(u + Tol));
+        return r.S + (int)Math.Round((u - r.S) / r.G) * r.G;
+    }
+
+    static readonly int[] DrumFeet = [35, 36, 44];
+
+    /// <summary>トラック1本を、1段（または大譜表の2段）の楽譜にする。</summary>
+    static List<ScorePart> BuildTrack(Track t, List<BarInfo> bars, int fifths, List<(int S, int E, string Name)> chords)
     {
         bool drums = t.IsDrums;
-        var raw = t.Placed().Select(n => (S: n.Start, E: n.End, P: n.Pitch)).ToList();
+        var raw = t.Placed().Select(n => (S: n.Start, E: n.End, P: n.Pitch, V: n.Velocity)).ToList();
         if (drums)
         {
-            // ドラムは打った瞬間が大事なので、次に打つまで（長くても次の拍の頭まで）の長さで書く
-            var onsets = raw.Select(n => n.S).Distinct().OrderBy(x => x).ToList();
+            // ドラムは打った瞬間が大事なので、同じ声部（手・足）で次に打つまで（長くても次の拍の頭まで）の長さで書く
             raw = raw.Select(n =>
             {
-                double next = onsets.FirstOrDefault(o => o > n.S + 1e-6, double.MaxValue);
-                return (n.S, Math.Min(next, Math.Floor(n.S + 1e-6) + 1), n.P);
+                bool foot = DrumFeet.Contains(n.P);
+                double next = raw.Where(o => DrumFeet.Contains(o.P) == foot && o.S > n.S + 1e-6).Select(o => o.S).DefaultIfEmpty(double.MaxValue).Min();
+                return (n.S, Math.Min(next, Math.Floor(n.S + 1e-6) + 1), n.P, n.V);
             }).ToList();
         }
-        var grid = Grids(raw.SelectMany(n => new[] { n.S, n.E }).ToList(), bars);
-        int G(int beat) => grid.TryGetValue(beat, out var g) ? g : 3;
-        int Q(double x)
-        {
-            int b = (int)Math.Floor(x + 1e-9);
-            int g = G(b);
-            if (g is 8 or 9)
-            {
-                int b0 = g == 8 ? b : b - 1;
-                return b0 * Div + (int)Math.Round((x - b0) * Div / 8) * 8;
-            }
-            return b * Div + (int)Math.Round((x - b) * Div / g) * g;
-        }
+        var regions = Regions(raw.SelectMany(n => new[] { n.S, n.E }).ToList(), bars);
 
         // 音を刻みに合わせ、同じ高さで重なる音はつなげる
-        var iv = new List<(int S, int E, int P)>();
+        var iv = new List<(int S, int E, int P, int V)>();
         foreach (var grp in raw.GroupBy(n => n.P))
         {
-            var list = grp.Select(n => (S: Q(n.S), E: Math.Max(Q(n.S) + 1, Q(n.E)))).OrderBy(x => x.S).ToList();
-            int cs = -1, ce = -1;
-            foreach (var (a, b) in list)
+            var list = grp.Select(n => { int a = Snap(regions, n.S); int z = Snap(regions, n.E); return (S: a, E: Math.Max(a + 3, z), n.V); }).OrderBy(x => x.S).ToList();
+            int cs = -1, ce = -1, cv = 0;
+            foreach (var (a, b, v) in list)
             {
                 if (cs >= 0 && a < ce) { ce = Math.Max(ce, b); continue; }
-                if (cs >= 0) iv.Add((cs, ce, grp.Key));
-                cs = a; ce = b;
+                if (cs >= 0) iv.Add((cs, ce, grp.Key, cv));
+                cs = a; ce = b; cv = v;
             }
-            if (cs >= 0) iv.Add((cs, ce, grp.Key));
+            if (cs >= 0) iv.Add((cs, ce, grp.Key, cv));
         }
-        var part = new ScorePart { Name = t.Name };
-        part.Clef = drums ? ClefKind.Percussion : iv.Count > 0 && iv.Average(x => x.P) < 57 ? ClefKind.Bass : ClefKind.Treble;
+        // 次の音に少しだけかかっている音（なめらかに弾いて録った音など）は、次の音の頭で切る
+        if (!drums)
+            for (int i = 0; i < iv.Count; i++)
+            {
+                var a = iv[i];
+                var nexts = iv.Where(b => b.S > a.S && b.S < a.E).Select(b => b.S).ToList();
+                if (nexts.Count == 0) continue;
+                int cut = nexts.Min();
+                if (a.E - cut <= Math.Max(6, (a.E - a.S) / 4)) iv[i] = (a.S, cut, a.P, a.V);
+            }
+
+        var parts = new List<ScorePart>();
+        if (drums)
+            parts.Add(BuildStaff(t.Name, ClefKind.Percussion, 0, iv, bars, regions, fifths, chords, true));
+        else
+        {
+            // 音域が広く、真ん中のドより上と下の両方に音が多いトラック（ピアノの両手など）は大譜表（2段）で書く
+            int hi = iv.Count(x => x.P >= 60), lo = iv.Count - hi;
+            bool grand = iv.Count > 0 && hi >= Math.Max(1, iv.Count * 0.15) && lo >= Math.Max(1, iv.Count * 0.15) && iv.Max(x => x.P) - iv.Min(x => x.P) >= 19;
+            if (grand)
+            {
+                parts.Add(BuildStaff(t.Name, ClefKind.Treble, 1, iv.Where(x => x.P >= 60).ToList(), bars, regions, fifths, chords, false));
+                parts.Add(BuildStaff("", ClefKind.Bass, 2, iv.Where(x => x.P < 60).ToList(), bars, regions, fifths, chords, false));
+            }
+            else
+            {
+                var clef = iv.Count > 0 && iv.Average(x => x.P) < 57 ? ClefKind.Bass : ClefKind.Treble;
+                parts.Add(BuildStaff(t.Name, clef, 0, iv, bars, regions, fifths, chords, false));
+            }
+        }
+        // 強弱：小節ごとに、その小節で鳴らし始める音の強さ（中央の値）から決め、前の小節と変わったら書く
+        var dynSource = parts[0];
+        string? prev = null;
+        foreach (var m in dynSource.Measures)
+        {
+            int bs = Exact(m.StartBeat);
+            var vs = iv.Where(x => x.S >= bs && x.S < bs + m.Len).OrderBy(x => x.S).ToList();
+            if (vs.Count == 0) continue;
+            var sorted = vs.Select(x => x.V).OrderBy(v => v).ToList();
+            string lv = DynamicName(sorted[sorted.Count / 2]);
+            if (lv == prev) continue;
+            m.Dynamic = lv; m.DynamicPos = vs[0].S - bs; prev = lv;
+        }
+        return parts;
+    }
+
+    static readonly (string Name, int Vel)[] DynLevels = [("pp", 33), ("p", 49), ("mp", 64), ("mf", 80), ("f", 96), ("ff", 112)];
+    public static string DynamicName(int vel) => DynLevels.OrderBy(d => Math.Abs(d.Vel - vel)).First().Name;
+    public static int DynamicVelocity(string name) => DynLevels.First(d => d.Name == name).Vel;
+
+    static ScorePart BuildStaff(string name, ClefKind clef, int staff, List<(int S, int E, int P, int V)> notes, List<BarInfo> bars,
+        List<Region> regions, int fifths, List<(int S, int E, string Name)> chords, bool drums)
+    {
+        var part = new ScorePart { Name = name, Clef = clef, Staff = staff };
+        // 声部に分ける：同時に始まり同時に終わる音は和音としてまとめ、長さの違う音が重なるときは下の声部に回す
+        var v1 = new List<(int S, int E, int P)>();
+        var v2 = new List<(int S, int E, int P)>();
+        if (drums)
+            foreach (var n in notes) (DrumFeet.Contains(n.P) ? v2 : v1).Add((n.S, n.E, n.P));
+        else
+        {
+            var groups = notes.GroupBy(n => (n.S, n.E)).Select(g => (g.Key.S, g.Key.E, Top: g.Max(x => x.P), Ns: g.ToList()))
+                .OrderBy(g => g.S).ThenByDescending(g => g.Top).ToList();
+            int e1 = int.MinValue, e2 = int.MinValue;
+            foreach (var g in groups)
+            {
+                if (g.S >= e1) { v1.AddRange(g.Ns.Select(x => (x.S, x.E, x.P))); e1 = g.E; }
+                else if (g.S >= e2) { v2.AddRange(g.Ns.Select(x => (x.S, x.E, x.P))); e2 = g.E; }
+                else { v1.AddRange(g.Ns.Select(x => (x.S, x.E, x.P))); e1 = Math.Max(e1, g.E); }
+            }
+            if (v2.Count > 0 && v2.Average(x => x.P) > v1.Average(x => x.P)) (v1, v2) = (v2, v1);
+        }
 
         int prevNum = 0, prevDen = 0, tupletId = 0;
         foreach (var b in bars)
@@ -190,50 +290,10 @@ public sealed class Score
             int bs = Exact(b.Start), len = Len(b), be = bs + len;
             var m = new ScoreMeasure { Bar = b.Bar, StartBeat = b.Start, Num = b.Num, Den = b.Den, Len = len, NewTime = b.Num != prevNum || b.Den != prevDen };
             prevNum = b.Num; prevDen = b.Den;
-            // 区切り：小節の頭と終わり、この小節にかかる音の始まりと終わり
-            var cuts = new SortedSet<int> { bs, be };
-            foreach (var (a, e, _) in iv)
-            {
-                if (a > bs && a < be) cuts.Add(a);
-                if (e > bs && e < be) cuts.Add(e);
-            }
-            var pts = cuts.ToList();
-            var segs = new List<(int A, int B, List<(int P, bool TStop, bool TStart)> N)>();
-            for (int i = 0; i + 1 < pts.Count; i++)
-            {
-                int a = pts[i], z = pts[i + 1];
-                var n = iv.Where(x => x.S <= a && x.E >= z).OrderBy(x => x.P).Select(x => (P: x.P, TStop: x.S < a, TStart: x.E > z)).ToList();
-                if (n.Count == 0 && segs.Count > 0 && segs[^1].N.Count == 0) segs[^1] = (segs[^1].A, z, segs[^1].N);
-                else segs.Add((a, z, n));
-            }
-            if (segs.Count == 1 && segs[0].N.Count == 0)
-                m.Events.Add(new ScoreEvent { Start = 0, Dur = len, Type = 16, FullBar = true });
-            else
-                foreach (var (a, z, n) in segs)
-                {
-                    var pieces = Split(a, z - a, bs, G, BeatUnit(b.Num, b.Den));
-                    for (int k = 0; k < pieces.Count; k++)
-                    {
-                        var pc = pieces[k];
-                        var ev = new ScoreEvent { Start = pc.Pos - bs, Dur = pc.Dur, Type = pc.Type, Dot = pc.Dot, Tuplet = pc.Tup };
-                        foreach (var (pitch, tstop, tstart) in n)
-                        {
-                            var note = new ScoreNote
-                            {
-                                Midi = pitch,
-                                TieStop = !drums && (k > 0 || tstop), TieStart = !drums && (k < pieces.Count - 1 || tstart),
-                            };
-                            if (drums) (note.Step, note.Octave, note.XHead) = DrumPlace(pitch);
-                            else (note.Step, note.Alter, note.Octave) = Spell(pitch, fifths);
-                            // ドラムで次の拍にかかった残りは書かない（休符にする）
-                            if (drums && k > 0) continue;
-                            if (!ev.Notes.Any(x => x.Diatonic == note.Diatonic && x.XHead == note.XHead)) ev.Notes.Add(note);
-                        }
-                        m.Events.Add(ev);
-                    }
-                }
+            AddVoice(m, v1, 1, bs, be, regions, fifths, chords, drums, true);
+            if (v2.Any(x => x.S < be && x.E > bs)) AddVoice(m, v2, 2, bs, be, regions, fifths, chords, drums, false);
             // 3連符のまとまりに通し番号を振り、始まりと終わりの印を付ける
-            foreach (var grp in m.Events.Where(e => e.Tuplet != 0).GroupBy(e => e.Tuplet).ToList())
+            foreach (var grp in m.Events.Where(e => e.Tuplet != 0).GroupBy(e => (e.Voice, e.Tuplet)).ToList())
             {
                 tupletId++;
                 foreach (var e in grp) e.Tuplet = tupletId;
@@ -246,74 +306,139 @@ public sealed class Score
         return part;
     }
 
-    /// <summary>ドラムの音を、ドラム譜の五線の位置と符頭の形にする（ト音記号の五線の位置で表す）。</summary>
+    static void AddVoice(ScoreMeasure m, List<(int S, int E, int P)> iv, int voice, int bs, int be, List<Region> regions, int fifths,
+        List<(int S, int E, string Name)> chords, bool drums, bool fillEmpty)
+    {
+        int len = be - bs;
+        // 区切り：小節の頭と終わり、この小節にかかる音の始まりと終わり
+        var cuts = new SortedSet<int> { bs, be };
+        foreach (var (a, e, _) in iv)
+        {
+            if (a > bs && a < be) cuts.Add(a);
+            if (e > bs && e < be) cuts.Add(e);
+        }
+        var pts = cuts.ToList();
+        var segs = new List<(int A, int B, List<(int P, bool TStop, bool TStart)> N)>();
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            int a = pts[i], z = pts[i + 1];
+            var n = iv.Where(x => x.S <= a && x.E >= z).OrderBy(x => x.P).Select(x => (P: x.P, TStop: x.S < a, TStart: x.E > z)).ToList();
+            if (n.Count == 0 && segs.Count > 0 && segs[^1].N.Count == 0) segs[^1] = (segs[^1].A, z, segs[^1].N);
+            else segs.Add((a, z, n));
+        }
+        if (segs.Count == 1 && segs[0].N.Count == 0)
+        {
+            if (fillEmpty) m.Events.Add(new ScoreEvent { Start = 0, Dur = len, Type = 32, FullBar = true, Voice = voice });
+            return;
+        }
+        int beat = BeatUnit(m.Num, m.Den);
+        foreach (var (a, z, n) in segs)
+        {
+            var pieces = Split(a, z - a, bs, regions, beat);
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                var pc = pieces[k];
+                var ev = new ScoreEvent { Start = pc.Pos - bs, Dur = pc.Dur, Type = pc.Type, Dot = pc.Dot, Tuplet = pc.Tup, Voice = voice };
+                foreach (var (pitch, tstop, tstart) in n)
+                {
+                    // ドラムで次の拍にかかった残りは書かない（休符にする）
+                    if (drums && k > 0) continue;
+                    var note = new ScoreNote
+                    {
+                        Midi = pitch,
+                        TieStop = !drums && (k > 0 || tstop), TieStart = !drums && (k < pieces.Count - 1 || tstart),
+                    };
+                    if (drums) (note.Step, note.Octave, note.XHead) = DrumPlace(pitch);
+                    else
+                    {
+                        int at = pc.Pos;
+                        string? chord = chords.Where(c => c.S <= at && at < c.E).Select(c => c.Name).LastOrDefault();
+                        int? next = iv.Where(x => x.S >= a + (z - a) && x.S < a + (z - a) + 2 * Div).OrderBy(x => x.S).ThenByDescending(x => x.P).Select(x => (int?)x.P).FirstOrDefault();
+                        (note.Step, note.Alter, note.Octave) = Spell(pitch, fifths, chord, n.Count == 1 ? next : null);
+                    }
+                    if (!ev.Notes.Any(x => x.Diatonic == note.Diatonic && x.XHead == note.XHead)) ev.Notes.Add(note);
+                }
+                m.Events.Add(ev);
+            }
+        }
+    }
+
+    /// <summary>ドラムの音（General MIDI の番号）を、ドラム譜の五線の位置と符頭の形にする（ト音記号の五線の位置で表す）。</summary>
     public static (int Step, int Octave, bool X) DrumPlace(int midi) => midi switch
     {
         35 or 36 => (3, 4, false),                  // バスドラム：F4
+        37 => (0, 5, true),                         // リム（サイドスティック）：C5 の ×
         38 or 40 => (0, 5, false),                  // スネア：C5
-        37 or 39 => (0, 5, true),                   // リム・クラップ：C5 の ×
+        39 => (1, 5, true),                         // クラップ：D5 の ×
+        41 => (4, 4, false),                        // ロー・フロアタム：G4
+        43 => (5, 4, false),                        // ハイ・フロアタム：A4
+        45 => (6, 4, false),                        // ロータム：B4
+        47 => (1, 5, false),                        // ロー・ミッドタム：D5
+        48 => (2, 5, false),                        // ハイ・ミッドタム：E5
+        50 => (3, 5, false),                        // ハイタム：F5
         42 or 46 => (4, 5, true),                   // ハイハット：G5 の ×
         44 => (1, 4, true),                         // ペダルのハイハット：D4 の ×
-        49 or 52 or 55 or 57 => (5, 5, true),       // クラッシュなど：A5 の ×
-        51 or 53 or 59 => (3, 5, true),             // ライド：F5 の ×
-        48 or 50 => (2, 5, false),                  // ハイタム：E5
-        45 or 47 => (1, 5, false),                  // ミッドタム：D5
-        41 or 43 => (5, 4, false),                  // フロアタム：A4
+        49 or 57 => (5, 5, true),                   // クラッシュ：A5 の ×
+        52 => (6, 5, true),                         // チャイナ：B5 の ×
+        55 => (0, 6, true),                         // スプラッシュ：C6 の ×
+        51 or 59 => (3, 5, true),                   // ライド：F5 の ×
+        53 => (2, 5, true),                         // ライドのベル：E5 の ×
+        54 => (6, 5, true),                         // タンバリン：B5 の ×
+        56 => (2, 5, true),                         // カウベル：E5 の ×
+        58 or 69 or 70 or 73 or 74 or 75 or 80 or 81 => (1, 6, true),   // そのほかの小物：D6 の ×
+        60 or 62 or 65 or 67 or 76 or 78 => (4, 5, false),               // 高い打楽器（ボンゴ・コンガ・ティンバレスなど）：G5
+        61 or 63 or 64 or 66 or 68 or 77 or 79 => (2, 5, false),         // 低い打楽器：E5
+        71 or 72 => (0, 6, false),                  // ホイッスル：C6
         _ => (2, 4, false),
     };
 
-    /// <summary>連桁でまとめる長さ（4分音符＝12）。8分の6拍子などは付点4分で1拍。</summary>
-    public static int BeatUnit(int num, int den) => den == 8 && num % 3 == 0 && num > 3 ? 18 : Math.Max(1, 48 / den);
+    /// <summary>ドラムの音の名前（MusicXML の楽器名）。</summary>
+    public static string DrumInstrumentName(int midi) => midi switch
+    {
+        35 => "Acoustic Bass Drum", 36 => "Bass Drum", 37 => "Side Stick", 38 => "Snare", 39 => "Hand Clap", 40 => "Electric Snare",
+        41 => "Low Floor Tom", 42 => "Closed Hi-Hat", 43 => "High Floor Tom", 44 => "Pedal Hi-Hat", 45 => "Low Tom", 46 => "Open Hi-Hat",
+        47 => "Low-Mid Tom", 48 => "Hi-Mid Tom", 49 => "Crash Cymbal", 50 => "High Tom", 51 => "Ride Cymbal", 52 => "Chinese Cymbal",
+        53 => "Ride Bell", 54 => "Tambourine", 55 => "Splash Cymbal", 56 => "Cowbell", 57 => "Crash Cymbal 2", 59 => "Ride Cymbal 2",
+        _ => $"Percussion {midi}",
+    };
 
-    static readonly (int V, int Type, bool Dot)[] Values = [(48, 16, false), (36, 8, true), (24, 8, false), (18, 4, true), (12, 4, false), (9, 2, true), (6, 2, false), (3, 1, false)];
+    /// <summary>連桁でまとめる長さ（4分音符＝24）。8分の6拍子などは付点4分で1拍。</summary>
+    public static int BeatUnit(int num, int den) => den == 8 && num % 3 == 0 && num > 3 ? 36 : Math.Max(1, 96 / den);
 
-    /// <summary>長さを書ける音符に分ける。pos は曲の頭からの位置。3連符の拍では、拍（16分の3連は半拍）ごとに区切る。</summary>
-    static List<(int Pos, int Dur, int Type, bool Dot, int Tup)> Split(int pos, int len, int bs, Func<int, int> grid, int beat)
+    static readonly (int V, int Type, bool Dot)[] Values =
+        [(96, 32, false), (72, 16, true), (48, 16, false), (36, 8, true), (24, 8, false), (18, 4, true), (12, 4, false), (9, 2, true), (6, 2, false), (3, 1, false)];
+
+    /// <summary>長さを書ける音符に分ける。pos は曲の頭からの位置。3連符の区間では、3連符のまとまりごとに区切る。</summary>
+    static List<(int Pos, int Dur, int Type, bool Dot, int Tup)> Split(int pos, int len, int bs, List<Region> regions, int beat)
     {
         var r = new List<(int, int, int, bool, int)>();
         while (len > 0)
         {
-            int bi = pos / Div, g = grid(bi);
-            if (g == 3)
+            var reg = RegionAt(regions, pos);
+            if (reg.Glen == 0)
             {
-                // 普通の拍：次の3連符の拍の手前までを、書ける音符に分ける
+                // 普通の区間：次の3連符の区間の手前までを、書ける音符に分ける
                 int lim = len;
-                for (int k = bi + 1; k * Div < pos + len; k++)
-                    if (grid(k) != 3) { lim = k * Div - pos; break; }
+                foreach (var t in regions)
+                    if (t.Glen > 0 && t.S > pos && t.S < pos + len) { lim = t.S - pos; break; }
                 int rel = pos - bs;
-                var pick = Values.FirstOrDefault(v => v.V <= lim && rel % Math.Min(v.Type * 3, Math.Max(beat, 1)) == 0);
+                // 付点の音符は、点の無い音符2つ分の区切り（ただし長くても1拍）から始まるときだけ使う（拍の裏から付点8分を始めない）
+                var pick = Values.FirstOrDefault(v => v.V <= lim && rel % Math.Min(v.Type * 3 * (v.Dot ? 2 : 1), Math.Max(beat, 1)) == 0);
                 if (pick.V == 0) pick = Values.FirstOrDefault(v => v.V <= lim);
                 if (pick.V == 0) pick = (lim, 1, false);
                 r.Add((pos, pick.V, pick.Type, pick.Dot, 0));
                 pos += pick.V; len -= pick.V;
             }
-            else if (g is 8 or 9)
-            {
-                // 4分の3連符：2拍で1つのまとまり（4分の3連＝8、2分の3連＝16）
-                int gs = (g == 8 ? bi : bi - 1) * Div, glen = 2 * Div;
-                int lim = Math.Min(len, gs + glen - pos);
-                if (pos == gs && lim == glen) r.Add((pos, glen, 8, false, 0));
-                else
-                {
-                    int d = lim >= 16 && (pos - gs) % 8 == 0 ? 16 : Math.Min(8, lim);
-                    r.Add((pos, d, d >= 16 ? 8 : 4, false, gs + 1));
-                }
-                int used = r[^1].Item2;
-                pos += used; len -= used;
-            }
             else
             {
-                int glen = g == 4 ? Div : Div / 2;
-                int gs = bi * Div + (pos - bi * Div) / glen * glen;
+                int gs = reg.S + (pos - reg.S) / reg.Glen * reg.Glen, glen = reg.Glen, g = reg.G;
                 int lim = Math.Min(len, gs + glen - pos);
                 if (pos == gs && lim == glen)
-                    r.Add((pos, glen, g == 4 ? 4 : 2, false, 0));              // まとまり全体なら普通の4分・8分
+                    r.Add((pos, glen, glen / 3, false, 0));          // まとまり全体なら3連符にしない（8分の3連3つ分＝4分音符）
                 else
                 {
-                    int d = g == 4 ? (lim >= 8 ? 8 : 4) : (lim >= 4 ? 4 : 2);
-                    if (d > lim) d = lim;
-                    int type = g == 4 ? (d >= 8 ? 4 : 2) : (d >= 4 ? 2 : 1);
-                    r.Add((pos, d, type, false, gs + 1));
+                    int d = lim >= 2 * g && (pos - gs) % g == 0 ? 2 * g : Math.Min(g, lim);
+                    r.Add((pos, d, Math.Max(1, d / 2), false, gs + 1));   // 3連符の音符は、実際の長さの 3/2 の音符で書く
                 }
                 int used = r[^1].Item2;
                 pos += used; len -= used;
@@ -348,35 +473,78 @@ public sealed class Score
 
     public static IEnumerable<int> KeySigSteps(int fifths) => (fifths > 0 ? SharpOrder : FlatOrder).Take(Math.Min(7, Math.Abs(fifths)));
 
-    /// <summary>MIDI の高さを音名（C=0 … B=6）・変化・オクターブにする。調に合わせてシャープかフラットで書く。</summary>
-    public static (int Step, int Alter, int Octave) Spell(int midi, int fifths)
+    static readonly int[] Naturals = [0, 2, 4, 5, 7, 9, 11];
+
+    static (int Step, int Alter, int Octave) SpellAs(int midi, int step)
     {
         int pc = midi % 12, oct = midi / 12 - 1;
-        var ka = KeyAlters(fifths);
-        // 調の音ならその書き方を使う（F# 長調の E# など）
-        for (int st = 0; st < 7; st++)
-        {
-            int natural = new[] { 0, 2, 4, 5, 7, 9, 11 }[st];
-            int v = natural + ka[st];
-            if (((v % 12) + 12) % 12 == pc)
-            {
-                int o = oct + (v < 0 ? 1 : v >= 12 ? -1 : 0);
-                return (st, ka[st], o);
-            }
-        }
-        // 調に無い音：シャープの調でも B♭・E♭ はフラットで、フラットの調でも F# はシャープで書く
-        (int, int)[] sharp = [(0, 0), (0, 1), (1, 0), (2, -1), (2, 0), (3, 0), (3, 1), (4, 0), (4, 1), (5, 0), (6, -1), (6, 0)];
-        (int, int)[] flat = [(0, 0), (1, -1), (1, 0), (2, -1), (2, 0), (3, 0), (3, 1), (4, 0), (5, -1), (5, 0), (6, -1), (6, 0)];
-        var (s, a) = (fifths < 0 ? flat : sharp)[pc];
-        return (s, a, oct);
+        int alter = pc - Naturals[step];
+        if (alter > 6) alter -= 12;
+        if (alter < -6) alter += 12;
+        // B# は1つ下のオクターブ、C♭ は1つ上のオクターブの音名で書く
+        int o = oct + (Naturals[step] + alter < 0 ? 1 : Naturals[step] + alter >= 12 ? -1 : 0);
+        return (step, alter, o);
     }
 
-    /// <summary>小節の中で、調号やそれまでの臨時記号と違う音に臨時記号を付ける。</summary>
+    /// <summary>コードの構成音（根音からの半音の数、根音からの音名の数）。</summary>
+    static List<(int Semi, int Steps)> ChordTones(string q)
+    {
+        bool minor = q.StartsWith('m') && !q.StartsWith("maj");
+        var t = new List<(int, int)> { (0, 0) };
+        if (q.Contains("sus4")) t.Add((5, 3));
+        else if (q.Contains("sus2")) t.Add((2, 1));
+        else t.Add((minor || q.StartsWith("dim") ? 3 : 4, 2));
+        if (q.StartsWith("dim") || q.Contains("b5") || q.Contains("-5")) t.Add((6, 4));
+        else if (q.StartsWith("aug") || q.Contains("#5") || q.Contains("+")) t.Add((8, 4));
+        else t.Add((7, 4));
+        if (q.Contains("dim7")) t.Add((9, 6));
+        else if (q.Contains("M7") || q.Contains("maj7") || q.Contains("mM7") || q.Contains("M9")) t.Add((11, 6));
+        else if (q.Contains('7') || q.Contains('9') || q.Contains("11") || q.Contains("13")) t.Add((10, 6));
+        if (q.Contains('6')) t.Add((9, 5));
+        if (q.Contains("b9")) t.Add((1, 1));
+        else if (q.Contains("#9")) t.Add((3, 1));
+        else if (q.Contains('9')) t.Add((2, 1));
+        return t;
+    }
+
+    /// <summary>
+    /// MIDI の高さを音名（C=0 … B=6）・変化・オクターブにする。調の音は調の書き方で、調に無い音は、
+    /// そのときのコードの構成音ならコードに合わせて（E のコードの G# など）、そうでなければ次の音へ上がるならシャープ、下がるならフラットで書く。
+    /// </summary>
+    public static (int Step, int Alter, int Octave) Spell(int midi, int fifths, string? chord = null, int? next = null)
+    {
+        int pc = midi % 12;
+        var ka = KeyAlters(fifths);
+        for (int st = 0; st < 7; st++)
+            if ((((Naturals[st] + ka[st]) % 12) + 12) % 12 == pc) return SpellAs(midi, st);
+        if (chord != null && Regex.Match(chord.Trim(), @"^([A-G])([#b♯♭]?)([^/]*)") is { Success: true } cm)
+        {
+            int rs = "CDEFGAB".IndexOf(cm.Groups[1].Value[0]);
+            int ra = cm.Groups[2].Value is "#" or "♯" ? 1 : cm.Groups[2].Value is "b" or "♭" ? -1 : 0;
+            int rpc = ((Naturals[rs] + ra) % 12 + 12) % 12;
+            foreach (var (semi, steps) in ChordTones(cm.Groups[3].Value))
+                if ((rpc + semi) % 12 == pc)
+                {
+                    var sp = SpellAs(midi, (rs + steps) % 7);
+                    if (Math.Abs(sp.Alter) <= 1) return sp;
+                }
+        }
+        bool sharp = fifths >= 0;
+        if (next is { } nx && nx > midi && nx - midi <= 2) sharp = true;
+        else if (next is { } ny && ny < midi && midi - ny <= 2) sharp = false;
+        else if (fifths >= 0 && (pc == 10 || pc == 3)) sharp = false;      // 手がかりが無いときは、B♭・E♭ はフラットで
+        else if (fifths < 0 && pc == 6) sharp = true;                      // F# はシャープで
+        // シャープなら下の音名に #、フラットなら上の音名に ♭
+        int step = sharp ? Array.FindLastIndex(Naturals, n => n <= pc) : Array.FindIndex(Naturals, n => n >= pc);
+        return SpellAs(midi, step);
+    }
+
+    /// <summary>小節の中で、調号やそれまでの臨時記号と違う音に臨時記号を付ける（声部をまたいで、時間の順に見る）。</summary>
     static void MarkAccidentals(ScoreMeasure m, int fifths)
     {
         var ka = KeyAlters(fifths);
         var state = new Dictionary<int, int>();
-        foreach (var ev in m.Events)
+        foreach (var ev in m.Events.OrderBy(e => e.Start).ThenBy(e => e.Voice))
             foreach (var n in ev.Notes)
             {
                 int cur = state.TryGetValue(n.Diatonic, out var c) ? c : ka[n.Step];
@@ -387,7 +555,7 @@ public sealed class Score
             }
     }
 
-    public static string TypeName(int type) => type switch { 16 => "whole", 8 => "half", 4 => "quarter", 2 => "eighth", _ => "16th" };
+    public static string TypeName(int type) => type switch { 32 => "whole", 16 => "half", 8 => "quarter", 4 => "eighth", 2 => "16th", _ => "32nd" };
 }
 
 /// <summary>MusicXML（楽譜ソフトの共通の形式）で書き出す。</summary>
@@ -395,9 +563,20 @@ public static class MusicXmlWriter
 {
     static readonly string[] Steps = ["C", "D", "E", "F", "G", "A", "B"];
 
+    static string I(int v) => v.ToString(CultureInfo.InvariantCulture);
+
     public static void Write(string path, Project p)
     {
         var s = Score.Build(p);
+        // 大譜表の2段は、MusicXML では1つのパートの2つの段にする
+        var groups = new List<List<ScorePart>>();
+        foreach (var part in s.Parts)
+            if (part.Staff == 2 && groups.Count > 0) groups[^1].Add(part);
+            else groups.Add([part]);
+        var drumIds = groups.Select(g => g[0].Drums
+            ? g[0].Measures.SelectMany(m => m.Events).SelectMany(e => e.Notes).Select(n => n.Midi).Distinct().OrderBy(x => x).ToList()
+            : []).ToList();
+
         var set = new XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false) };
         using var w = XmlWriter.Create(path, set);
         w.WriteStartDocument();
@@ -409,50 +588,70 @@ public static class MusicXmlWriter
         w.WriteStartElement("encoding"); w.WriteElementString("software", "Tekuteku DAW"); w.WriteEndElement();
         w.WriteEndElement();
         w.WriteStartElement("part-list");
-        for (int i = 0; i < s.Parts.Count; i++)
+        for (int gi = 0; gi < groups.Count; gi++)
         {
-            w.WriteStartElement("score-part"); w.WriteAttributeString("id", $"P{i + 1}");
-            w.WriteElementString("part-name", s.Parts[i].Name);
+            w.WriteStartElement("score-part"); w.WriteAttributeString("id", $"P{gi + 1}");
+            w.WriteElementString("part-name", groups[gi][0].Name);
+            foreach (int d in drumIds[gi])
+            {
+                w.WriteStartElement("score-instrument"); w.WriteAttributeString("id", $"P{gi + 1}-I{d}");
+                w.WriteElementString("instrument-name", Score.DrumInstrumentName(d));
+                w.WriteEndElement();
+            }
+            foreach (int d in drumIds[gi])
+            {
+                w.WriteStartElement("midi-instrument"); w.WriteAttributeString("id", $"P{gi + 1}-I{d}");
+                w.WriteElementString("midi-channel", "10");
+                w.WriteElementString("midi-unpitched", I(d + 1));
+                w.WriteEndElement();
+            }
             w.WriteEndElement();
         }
         w.WriteEndElement();
 
-        for (int pi = 0; pi < s.Parts.Count; pi++)
+        for (int gi = 0; gi < groups.Count; gi++)
         {
-            var part = s.Parts[pi];
-            w.WriteStartElement("part"); w.WriteAttributeString("id", $"P{pi + 1}");
-            for (int mi = 0; mi < part.Measures.Count; mi++)
+            var g = groups[gi];
+            var first = g[0];
+            bool grand = g.Count == 2;
+            w.WriteStartElement("part"); w.WriteAttributeString("id", $"P{gi + 1}");
+            for (int mi = 0; mi < first.Measures.Count; mi++)
             {
-                var m = part.Measures[mi];
-                w.WriteStartElement("measure"); w.WriteAttributeString("number", m.Bar.ToString(CultureInfo.InvariantCulture));
+                var m = first.Measures[mi];
+                w.WriteStartElement("measure"); w.WriteAttributeString("number", I(m.Bar));
                 if (mi == 0 || m.NewTime)
                 {
                     w.WriteStartElement("attributes");
                     if (mi == 0)
                     {
-                        w.WriteElementString("divisions", Score.Div.ToString(CultureInfo.InvariantCulture));
+                        w.WriteElementString("divisions", I(Score.Div));
                         w.WriteStartElement("key");
-                        w.WriteElementString("fifths", (part.Drums ? 0 : s.Fifths).ToString(CultureInfo.InvariantCulture));
+                        w.WriteElementString("fifths", I(first.Drums ? 0 : s.Fifths));
                         w.WriteElementString("mode", s.Minor ? "minor" : "major");
                         w.WriteEndElement();
                     }
                     if (m.NewTime)
                     {
                         w.WriteStartElement("time");
-                        w.WriteElementString("beats", m.Num.ToString(CultureInfo.InvariantCulture));
-                        w.WriteElementString("beat-type", m.Den.ToString(CultureInfo.InvariantCulture));
+                        w.WriteElementString("beats", I(m.Num));
+                        w.WriteElementString("beat-type", I(m.Den));
                         w.WriteEndElement();
                     }
                     if (mi == 0)
                     {
-                        w.WriteStartElement("clef");
-                        w.WriteElementString("sign", part.Clef switch { ClefKind.Bass => "F", ClefKind.Percussion => "percussion", _ => "G" });
-                        if (!part.Drums) w.WriteElementString("line", part.Clef == ClefKind.Bass ? "4" : "2");
-                        w.WriteEndElement();
+                        if (grand) w.WriteElementString("staves", "2");
+                        for (int si = 0; si < g.Count; si++)
+                        {
+                            w.WriteStartElement("clef");
+                            if (grand) w.WriteAttributeString("number", I(si + 1));
+                            w.WriteElementString("sign", g[si].Clef switch { ClefKind.Bass => "F", ClefKind.Percussion => "percussion", _ => "G" });
+                            if (!g[si].Drums) w.WriteElementString("line", g[si].Clef == ClefKind.Bass ? "4" : "2");
+                            w.WriteEndElement();
+                        }
                     }
                     w.WriteEndElement();
                 }
-                if (pi == 0)
+                if (gi == 0)
                 {
                     if (s.Markers[mi] is { } mk)
                     {
@@ -462,17 +661,37 @@ public static class MusicXmlWriter
                     }
                     if (mi == 0) Tempo(w, s.Bpm, 0);
                 }
-                foreach (var ev in m.Events)
+                bool firstStream = true;
+                for (int si = 0; si < g.Count; si++)
                 {
-                    if (pi == 0)
+                    var sm = g[si].Measures[mi];
+                    foreach (int voice in new[] { 1, 2 })
                     {
-                        foreach (var (pos, name) in s.Chords[mi].Where(c => c.Pos >= ev.Start && c.Pos < ev.Start + ev.Dur)) Harmony(w, name, pos - ev.Start);
-                        foreach (var (pos, bpm) in s.Tempos[mi].Where(c => c.Pos >= ev.Start && c.Pos < ev.Start + ev.Dur)) Tempo(w, bpm, pos - ev.Start);
+                        var evs = sm.Events.Where(e => e.Voice == voice).OrderBy(e => e.Start).ToList();
+                        if (evs.Count == 0) continue;
+                        if (!firstStream)
+                        {
+                            w.WriteStartElement("backup"); w.WriteElementString("duration", I(sm.Len)); w.WriteEndElement();
+                        }
+                        int vno = (grand ? si * 4 : 0) + voice;
+                        foreach (var ev in evs)
+                        {
+                            if (firstStream)
+                            {
+                                foreach (var (pos, name) in s.Chords[mi].Where(c => gi == 0 && c.Pos >= ev.Start && c.Pos < ev.Start + ev.Dur)) Harmony(w, name, pos - ev.Start);
+                                foreach (var (pos, bpm) in s.Tempos[mi].Where(c => gi == 0 && c.Pos >= ev.Start && c.Pos < ev.Start + ev.Dur)) Tempo(w, bpm, pos - ev.Start);
+                            }
+                            if (voice == 1 && si == 0 && sm.Dynamic is { } dyn && sm.DynamicPos >= ev.Start && sm.DynamicPos < ev.Start + ev.Dur)
+                                Dynamic(w, dyn, sm.DynamicPos - ev.Start, grand ? 1 : 0);
+                            int staff = grand ? si + 1 : 0;
+                            string? inst(ScoreNote n) => first.Drums ? $"P{gi + 1}-I{n.Midi}" : null;
+                            if (ev.IsRest) { Note(w, ev, null, false, g[si].Drums, vno, staff, null, sm.TwoVoices); continue; }
+                            for (int k = 0; k < ev.Notes.Count; k++) Note(w, ev, ev.Notes[k], k > 0, g[si].Drums, vno, staff, inst(ev.Notes[k]), sm.TwoVoices);
+                        }
+                        firstStream = false;
                     }
-                    if (ev.IsRest) { Note(w, ev, null, false, part.Drums); continue; }
-                    for (int k = 0; k < ev.Notes.Count; k++) Note(w, ev, ev.Notes[k], k > 0, part.Drums);
                 }
-                if (mi == part.Measures.Count - 1)
+                if (mi == first.Measures.Count - 1)
                 {
                     w.WriteStartElement("barline"); w.WriteAttributeString("location", "right");
                     w.WriteElementString("bar-style", "light-heavy");
@@ -486,6 +705,18 @@ public static class MusicXmlWriter
         w.WriteEndDocument();
     }
 
+    static void Dynamic(XmlWriter w, string name, int offset, int staff)
+    {
+        w.WriteStartElement("direction"); w.WriteAttributeString("placement", "below");
+        w.WriteStartElement("direction-type");
+        w.WriteStartElement("dynamics"); w.WriteElementString(name, ""); w.WriteEndElement();
+        w.WriteEndElement();
+        if (offset > 0) w.WriteElementString("offset", I(offset));
+        if (staff > 0) w.WriteElementString("staff", I(staff));
+        w.WriteStartElement("sound"); w.WriteAttributeString("dynamics", I((int)Math.Round(Score.DynamicVelocity(name) / 90.0 * 100))); w.WriteEndElement();
+        w.WriteEndElement();
+    }
+
     static void Tempo(XmlWriter w, double bpm, int offset)
     {
         string v = Math.Round(bpm, 2).ToString(CultureInfo.InvariantCulture);
@@ -496,12 +727,12 @@ public static class MusicXmlWriter
         w.WriteElementString("per-minute", v);
         w.WriteEndElement();
         w.WriteEndElement();
-        if (offset > 0) w.WriteElementString("offset", offset.ToString(CultureInfo.InvariantCulture));
+        if (offset > 0) w.WriteElementString("offset", I(offset));
         w.WriteStartElement("sound"); w.WriteAttributeString("tempo", v); w.WriteEndElement();
         w.WriteEndElement();
     }
 
-    static void Note(XmlWriter w, ScoreEvent ev, ScoreNote? n, bool chord, bool drums)
+    static void Note(XmlWriter w, ScoreEvent ev, ScoreNote? n, bool chord, bool drums, int voice, int staff, string? instrument, bool twoVoices)
     {
         w.WriteStartElement("note");
         if (chord) w.WriteElementString("chord", "");
@@ -515,21 +746,22 @@ public static class MusicXmlWriter
         {
             w.WriteStartElement("unpitched");
             w.WriteElementString("display-step", Steps[n.Step]);
-            w.WriteElementString("display-octave", n.Octave.ToString(CultureInfo.InvariantCulture));
+            w.WriteElementString("display-octave", I(n.Octave));
             w.WriteEndElement();
         }
         else
         {
             w.WriteStartElement("pitch");
             w.WriteElementString("step", Steps[n.Step]);
-            if (n.Alter != 0) w.WriteElementString("alter", n.Alter.ToString(CultureInfo.InvariantCulture));
-            w.WriteElementString("octave", n.Octave.ToString(CultureInfo.InvariantCulture));
+            if (n.Alter != 0) w.WriteElementString("alter", I(n.Alter));
+            w.WriteElementString("octave", I(n.Octave));
             w.WriteEndElement();
         }
-        w.WriteElementString("duration", ev.Dur.ToString(CultureInfo.InvariantCulture));
+        w.WriteElementString("duration", I(ev.Dur));
         if (n?.TieStop == true) { w.WriteStartElement("tie"); w.WriteAttributeString("type", "stop"); w.WriteEndElement(); }
         if (n?.TieStart == true) { w.WriteStartElement("tie"); w.WriteAttributeString("type", "start"); w.WriteEndElement(); }
-        w.WriteElementString("voice", "1");
+        if (instrument != null) { w.WriteStartElement("instrument"); w.WriteAttributeString("id", instrument); w.WriteEndElement(); }
+        w.WriteElementString("voice", I(voice));
         if (!ev.FullBar)
         {
             w.WriteElementString("type", Score.TypeName(ev.Type));
@@ -543,8 +775,9 @@ public static class MusicXmlWriter
             w.WriteElementString("normal-notes", "2");
             w.WriteEndElement();
         }
-        if (drums && n != null) w.WriteElementString("stem", "up");
+        if (n != null && (drums || twoVoices)) w.WriteElementString("stem", ev.Voice == 2 ? "down" : "up");
         if (n?.XHead == true) w.WriteElementString("notehead", "x");
+        if (staff > 0) w.WriteElementString("staff", I(staff));
         bool tup = !chord && (ev.TupletStart || ev.TupletStop);
         if (n != null && (n.TieStart || n.TieStop) || tup)
         {
@@ -589,7 +822,7 @@ public static class MusicXmlWriter
             if (Alter(m.Groups[5].Value) is { Length: > 0 } ba) w.WriteElementString("bass-alter", ba);
             w.WriteEndElement();
         }
-        if (offset > 0) w.WriteElementString("offset", offset.ToString(CultureInfo.InvariantCulture));
+        if (offset > 0) w.WriteElementString("offset", I(offset));
         w.WriteEndElement();
     }
 }
@@ -610,7 +843,10 @@ public sealed class ScoreLayout
         public double Height;
         public double[] MeasureX = [];          // 各小節の左端（Count+1 個。最後は右端）
         public double HeaderW;
-        public List<Dictionary<int, double>> PosX = [];   // 小節ごと：16分音符の位置 → x
+        public List<Dictionary<int, double>> PosX = [];   // 小節ごと：位置 → x
+        public double[] Tops = [];              // パートごとの五線の上端（その段の中身に合わせて間をあける）
+        public double[] DynY = [];              // パートごとの強弱記号の y
+        public double PartsH => Tops[^1] - Tops[0] + StaffH;
     }
 
     public Score Score { get; }
@@ -632,13 +868,27 @@ public sealed class ScoreLayout
         Width = Math.Max(320, width);
         _showTitle = showTitle;
         _titleH = showTitle && score.Title.Length > 0 ? 54 : 12;
-        _nameW = score.Parts.Count > 1 ? score.Parts.Max(p => Text(p.Name, 12).Width) + 12 : 0;
+        _nameW = score.Parts.Count > 1 ? score.Parts.Max(p => Text(p.Name, 12).Width + (p.Staff == 1 ? 10 : 0)) + 12 : 0;
+        if (score.Parts.Any(p => p.Staff == 1)) _nameW = Math.Max(_nameW, 14);
         Layout();
     }
 
-    double PartsH => (Score.Parts.Count - 1) * StaffGap + StaffH;
+    /// <summary>その段で、パートの五線の上と下に出る分（加線・符幹・3連符の「3」・強弱）。</summary>
+    (double Above, double Below, double BelowNoDyn) Extents(int pi, int first, int count)
+    {
+        var part = Score.Parts[pi];
+        var ms = part.Measures.Skip(first).Take(count).ToList();
+        var notes = ms.SelectMany(m => m.Events).SelectMany(e => e.Notes).ToList();
+        int lowLine = part.Clef == ClefKind.Bass ? 18 : 30, highLine = part.Clef == ClefKind.Bass ? 26 : 38;
+        bool two = ms.Any(m => m.TwoVoices);
+        bool tup = ms.Any(m => m.Events.Any(e => e.Tuplet != 0));
+        double above = notes.Count == 0 ? 0 : Math.Max(0, (notes.Max(n => n.Diatonic) - highLine) * Sp / 2) + (two || part.Drums ? 3.5 * Sp : 1.5 * Sp) + (tup ? 14 : 0);
+        double below = StaffH + (notes.Count == 0 ? 0 : Math.Max(0, (lowLine - notes.Min(n => n.Diatonic)) * Sp / 2) + (two ? 3.5 * Sp : 1.5 * Sp)) + 4;
+        bool dyn = ms.Any(m => m.Dynamic != null);
+        return (above, below + (dyn ? 22 : 0), below);
+    }
 
-    static double Gap(int d) => 15 + 10.5 * Math.Sqrt(d / 3.0);
+    static double Gap(int d) => 15 + 10.5 * Math.Sqrt(d / 6.0);
 
     (Dictionary<int, double> Pos, double W) MeasureContent(int mi)
     {
@@ -710,8 +960,16 @@ public sealed class ScoreLayout
             }
             line.MeasureX[count] = x;
             bool chordsHere = Enumerable.Range(i, count).Any(mi => Score.Chords[mi].Count > 0 || Score.Markers[mi] != null || Score.Tempos[mi].Count > 0 || mi == 0);
-            line.Top = Math.Round(y + (chordsHere ? 30 : 10));
-            line.Height = (line.Top - y) + PartsH + 26;
+            int np = Score.Parts.Count;
+            var ext = Enumerable.Range(0, np).Select(pi => Extents(pi, i, count)).ToList();
+            line.Top = Math.Round(y + (chordsHere ? 30 : 10) + Math.Max(0, ext[0].Above - 24));
+            line.Tops = new double[np];
+            line.DynY = new double[np];
+            line.Tops[0] = line.Top;
+            for (int pi = 1; pi < np; pi++)
+                line.Tops[pi] = Math.Round(line.Tops[pi - 1] + Math.Max(StaffGap, ext[pi - 1].Below + ext[pi].Above + 8));
+            for (int pi = 0; pi < np; pi++) line.DynY[pi] = line.Tops[pi] + ext[pi].BelowNoDyn + 2;
+            line.Height = (line.Top - y) + line.PartsH + Math.Max(26, ext[^1].Below - StaffH + 8);
             y += line.Height + SystemGap;
             Lines.Add(line);
             i += count;
@@ -719,7 +977,7 @@ public sealed class ScoreLayout
         Height = y;
     }
 
-    double StaffTop(Line l, int part) => l.Top + part * StaffGap;
+    static double StaffTop(Line l, int part) => l.Tops[part];
 
     /// <summary>五線の中の位置（下の線から半間隔いくつ上か）を y にする。</summary>
     static double Y(double staffTop, ClefKind clef, int diatonic)
@@ -749,7 +1007,7 @@ public sealed class ScoreLayout
                     x = double.NaN;
                 }
                 if (double.IsNaN(x)) x = x0 + (l.MeasureX[k + 1] - 4 - x0) * (pos - p0) / Math.Max(1e-9, m.Len - p0);
-                return (x, l.Top - 8, l.Top + PartsH + 8);
+                return (x, l.Top - 8, l.Top + l.PartsH + 8);
             }
         return null;
     }
@@ -759,7 +1017,7 @@ public sealed class ScoreLayout
     {
         foreach (var l in Lines)
         {
-            if (pt.Y < l.Top - 30 || pt.Y > l.Top + PartsH + 30) continue;
+            if (pt.Y < l.Top - 30 || pt.Y > l.Top + l.PartsH + 30) continue;
             for (int k = 0; k < l.Count; k++)
             {
                 if (pt.X < l.MeasureX[k] || pt.X > l.MeasureX[k + 1]) continue;
@@ -836,11 +1094,14 @@ public sealed class ScoreLayout
             }
             var m0 = part.Measures[l.First];
             if (l.First == 0 || m0.NewTime) DrawTimeSig(dc, x + 4, top, m0.Num, m0.Den);
-            if (l.First == 0 && _nameW > 0)
+            if (l.First == 0 && _nameW > 0 && part.Name.Length > 0)
             {
                 var nm = Text(part.Name, 12, Theme.Face, Theme.B("#3E4C59"));
-                dc.DrawText(nm, new Point(left - 8 - nm.Width, top + 2 * Sp - nm.Height / 2));
+                double cy = part.Staff == 1 ? (top + StaffTop(l, pi + 1) + StaffH) / 2 : top + 2 * Sp;
+                dc.DrawText(nm, new Point(left - 8 - nm.Width - (part.Staff == 1 ? 10 : 0), cy - nm.Height / 2));
             }
+            if (part.Staff == 1 && pi + 1 < Score.Parts.Count)
+                DrawBrace(dc, left - 4, top, StaffTop(l, pi + 1) + StaffH);
         }
         // 段の左の線（パートが複数なら全部を結ぶ）
         double sysTop = StaffTop(l, 0), sysBot = StaffTop(l, Score.Parts.Count - 1) + StaffH;
@@ -890,6 +1151,24 @@ public sealed class ScoreLayout
         }
     }
 
+    /// <summary>大譜表の左の波かっこ。右端が x。</summary>
+    static void DrawBrace(DrawingContext dc, double x, double y1, double y2)
+    {
+        double h = y2 - y1, mid = (y1 + y2) / 2, w = 9;
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            // 外側の線（左）と内側の線（右）を往復して、真ん中が太い形にする
+            c.BeginFigure(new Point(x, y1), true, true);
+            c.BezierTo(new Point(x - w * 0.9, y1 + h * 0.08), new Point(x - w * 0.1, y1 + h * 0.4), new Point(x - w, mid), true, true);
+            c.BezierTo(new Point(x - w * 0.1, y2 - h * 0.4), new Point(x - w * 0.9, y2 - h * 0.08), new Point(x, y2), true, true);
+            c.BezierTo(new Point(x - w * 0.45, y2 - h * 0.1), new Point(x + w * 0.25, y2 - h * 0.38), new Point(x - w * 0.75, mid), true, true);
+            c.BezierTo(new Point(x + w * 0.25, y1 + h * 0.38), new Point(x - w * 0.45, y1 + h * 0.1), new Point(x, y1), true, true);
+        }
+        g.Freeze();
+        dc.DrawGeometry(Ink, null, g);
+    }
+
     void DrawTempo(DrawingContext dc, double bpm, double x, double y)
     {
         FitGlyph(dc, "\u2669", x, y + 1, y + 15);
@@ -925,57 +1204,87 @@ public sealed class ScoreLayout
         var part = Score.Parts[pi];
         var m = part.Measures[mi];
         double top = StaffTop(l, pi);
-        // 真ん中の線：ト音 B4、ヘ音 D3。ドラム譜は符幹をいつも上に向ける
-        int mid = part.Drums ? int.MaxValue : part.Clef == ClefKind.Bass ? 3 * 7 + 1 : 4 * 7 + 6;
-        var evs = m.Events;
-        var xs = evs.Select(e => l.PosX[k].TryGetValue(e.Start, out var v) ? v : l.MeasureX[k] + 10).ToList();
+        bool two = m.TwoVoices;
+        var v1 = m.Events.Where(e => e.Voice == 1).OrderBy(e => e.Start).ToList();
+        var v2 = m.Events.Where(e => e.Voice == 2).OrderBy(e => e.Start).ToList();
+        DrawVoice(dc, l, k, part, m, v1, top, two || part.Drums ? true : null, two ? -1 : 0, null);
+        if (v2.Count > 0) DrawVoice(dc, l, k, part, m, v2, top, false, 1, v1);
+        // 強弱（五線の下）
+        if (m.Dynamic is { } dyn)
+        {
+            double x = l.PosX[k].TryGetValue(m.DynamicPos, out var v) ? v : l.MeasureX[k] + 10;
+            var t = Text(dyn, 15, new Typeface(new FontFamily("Times New Roman"), FontStyles.Italic, FontWeights.Bold, FontStretches.Normal));
+            dc.DrawText(t, new Point(x - Sp * 0.6, l.DynY[pi]));
+        }
+    }
 
-        // 連桁（8分・16分を拍ごとにまとめる）
+    static int BeamCount(int type) => type switch { 4 => 1, 2 => 2, 1 => 3, _ => 0 };
+
+    /// <summary>1つの声部を描く。forceUp：符幹の向き（null は音の高さで決める）。restShift：休符を上（-1）・下（1）にずらす。</summary>
+    void DrawVoice(DrawingContext dc, Line l, int k, ScorePart part, ScoreMeasure m, List<ScoreEvent> evs, double top, bool? forceUp, int restShift, List<ScoreEvent>? other)
+    {
+        // 真ん中の線：ト音 B4、ヘ音 D3
+        int mid = part.Clef == ClefKind.Bass ? 3 * 7 + 1 : 4 * 7 + 6;
+        double hw = Sp * 0.62;
+        var xs = evs.Select(e =>
+        {
+            double x = l.PosX[k].TryGetValue(e.Start, out var v) ? v : l.MeasureX[k] + 10;
+            // 下の声部の音が、同じ所の上の声部の音と2度以内でぶつかるときは右にずらす
+            if (other != null && !e.IsRest && other.FirstOrDefault(o => o.Start == e.Start && !o.IsRest) is { } o
+                && o.Notes.Any(a => e.Notes.Any(b => Math.Abs(a.Diatonic - b.Diatonic) <= 1))) x += 2 * hw + 1;
+            return x;
+        }).ToList();
+
+        // 連桁（8分・16分・32分を拍ごとにまとめる）
         int beat = Score.BeatUnit(m.Num, m.Den);
         var groups = new List<List<int>>();
         for (int i = 0; i < evs.Count; i++)
         {
             var e = evs[i];
-            bool beamable = !e.IsRest && e.Type <= 2;
+            bool beamable = !e.IsRest && BeamCount(e.Type) > 0;
             if (beamable && groups.Count > 0 && groups[^1].Count > 0)
             {
                 var prev = evs[groups[^1][^1]];
-                if (prev.Start + prev.Dur == e.Start && prev.Start / beat == e.Start / beat) { groups[^1].Add(i); continue; }
+                bool sameTuplet = prev.Tuplet == e.Tuplet;
+                if (prev.Start + prev.Dur == e.Start && (prev.Start / beat == e.Start / beat || sameTuplet && e.Tuplet != 0)) { groups[^1].Add(i); continue; }
             }
             groups.Add(beamable ? [i] : []);
-            if (!beamable) groups[^1] = [];
         }
         var inBeam = new Dictionary<int, (bool Up, double StemEndY)>();
         foreach (var g in groups.Where(g => g.Count >= 2))
         {
             var all = g.SelectMany(i => evs[i].Notes).ToList();
-            bool up = all.Average(n => n.Diatonic) < mid;
+            bool up = forceUp ?? all.Average(n => n.Diatonic) < mid;
+            int maxBeams = g.Max(i => BeamCount(evs[i].Type));
+            double ext = 3.5 * Sp + Math.Max(0, maxBeams - 2) * Sp * 0.8;
             double Tip(int i)
             {
                 var ns = evs[i].Notes;
-                return up ? Y(top, part.Clef, ns.Max(n => n.Diatonic)) - 3.5 * Sp : Y(top, part.Clef, ns.Min(n => n.Diatonic)) + 3.5 * Sp;
+                return up ? Y(top, part.Clef, ns.Max(n => n.Diatonic)) - ext : Y(top, part.Clef, ns.Min(n => n.Diatonic)) + ext;
             }
             double y = up ? g.Min(Tip) : g.Max(Tip);
-            y = up ? Math.Min(y, top + 2 * Sp) : Math.Max(y, top + 2 * Sp);
+            if (forceUp == null) y = up ? Math.Min(y, top + 2 * Sp) : Math.Max(y, top + 2 * Sp);
             foreach (int i in g) inBeam[i] = (up, y);
-            double hx(int i) => xs[i] + (up ? Sp * 0.62 : -Sp * 0.62);
-            var beamBrush = Ink;
+            double hx(int i) => xs[i] + (up ? hw : -hw);
             double th = Sp * 0.5;
             double y1 = up ? y : y - th;
-            dc.DrawRectangle(beamBrush, null, new Rect(hx(g[0]), y1, hx(g[^1]) - hx(g[0]) + 0.8, th));
-            // 2本目（16分）
-            for (int j = 0; j < g.Count; j++)
+            dc.DrawRectangle(Ink, null, new Rect(hx(g[0]), y1, hx(g[^1]) - hx(g[0]) + 0.8, th));
+            // 2本目（16分）・3本目（32分）
+            for (int lv = 2; lv <= maxBeams; lv++)
             {
-                int i = g[j];
-                if (evs[i].Type != 1) continue;
-                double y2 = up ? y1 + th * 1.6 : y1 - th * 1.6;
-                bool prev16 = j > 0 && evs[g[j - 1]].Type == 1, next16 = j < g.Count - 1 && evs[g[j + 1]].Type == 1;
-                if (next16) dc.DrawRectangle(beamBrush, null, new Rect(hx(i), y2, hx(g[j + 1]) - hx(i) + 0.8, th));
-                else if (!prev16)
+                double yl = up ? y1 + th * 1.6 * (lv - 1) : y1 - th * 1.6 * (lv - 1);
+                for (int j = 0; j < g.Count; j++)
                 {
-                    double len = Sp * 1.2;
-                    double xa = j == g.Count - 1 ? hx(i) - len : hx(i);
-                    dc.DrawRectangle(beamBrush, null, new Rect(xa, y2, len, th));
+                    int i = g[j];
+                    if (BeamCount(evs[i].Type) < lv) continue;
+                    bool prevOn = j > 0 && BeamCount(evs[g[j - 1]].Type) >= lv, nextOn = j < g.Count - 1 && BeamCount(evs[g[j + 1]].Type) >= lv;
+                    if (nextOn) dc.DrawRectangle(Ink, null, new Rect(hx(i), yl, hx(g[j + 1]) - hx(i) + 0.8, th));
+                    else if (!prevOn)
+                    {
+                        double len = Sp * 1.2;
+                        double xa = j == g.Count - 1 ? hx(i) - len : hx(i);
+                        dc.DrawRectangle(Ink, null, new Rect(xa, yl, len, th));
+                    }
                 }
             }
         }
@@ -987,39 +1296,47 @@ public sealed class ScoreLayout
             var e = evs[i];
             double x = xs[i];
             topY[i] = top + Sp; botY[i] = top + 3 * Sp;
-            if (e.IsRest) { DrawRest(dc, e, e.FullBar ? (l.MeasureX[k] + l.MeasureX[k + 1]) / 2 : x, top); continue; }
+            if (e.IsRest)
+            {
+                DrawRest(dc, e, e.FullBar ? (l.MeasureX[k] + l.MeasureX[k + 1]) / 2 : x, top + restShift * 2 * Sp);
+                continue;
+            }
             bool up; double stemEnd;
             if (inBeam.TryGetValue(i, out var b)) (up, stemEnd) = b;
             else
             {
-                up = e.Notes.Average(n => n.Diatonic) < mid;
-                stemEnd = up ? Y(top, part.Clef, e.Notes.Max(n => n.Diatonic)) - 3.5 * Sp : Y(top, part.Clef, e.Notes.Min(n => n.Diatonic)) + 3.5 * Sp;
-                if (up && stemEnd > top + 2 * Sp) stemEnd = top + 2 * Sp;
-                if (!up && stemEnd < top + 2 * Sp) stemEnd = top + 2 * Sp;
+                up = forceUp ?? e.Notes.Average(n => n.Diatonic) < mid;
+                double ext = 3.5 * Sp + Math.Max(0, BeamCount(e.Type) - 2) * Sp * 0.8;
+                stemEnd = up ? Y(top, part.Clef, e.Notes.Max(n => n.Diatonic)) - ext : Y(top, part.Clef, e.Notes.Min(n => n.Diatonic)) + ext;
+                if (forceUp == null)
+                {
+                    if (up && stemEnd > top + 2 * Sp) stemEnd = top + 2 * Sp;
+                    if (!up && stemEnd < top + 2 * Sp) stemEnd = top + 2 * Sp;
+                }
             }
             var sorted = e.Notes.OrderBy(n => n.Diatonic).ToList();
             // 2度でぶつかる音は符頭をずらす
             var shift = new bool[sorted.Count];
             for (int j = 1; j < sorted.Count; j++)
                 if (sorted[j].Diatonic - sorted[j - 1].Diatonic == 1 && !shift[j - 1]) shift[j] = true;
-            double hw = Sp * 0.62;
+            int lowLine = part.Clef == ClefKind.Bass ? 18 : 30, highLine = part.Clef == ClefKind.Bass ? 26 : 38;
             for (int j = 0; j < sorted.Count; j++)
             {
                 var n = sorted[j];
                 double y = Y(top, part.Clef, n.Diatonic);
                 double nx = x + (shift[j] ? (up ? 2 * hw : -2 * hw) : 0);
                 // 加線
-                if (n.Diatonic < (part.Clef == ClefKind.Bass ? 20 : 32) - 1)
-                    for (int d = (part.Clef == ClefKind.Bass ? 18 : 30) - 2; d >= n.Diatonic; d -= 2) dc.DrawLine(LedgerPen, new Point(nx - hw - 3, Y(top, part.Clef, d) + 0.5), new Point(nx + hw + 3, Y(top, part.Clef, d) + 0.5));
-                if (n.Diatonic > (part.Clef == ClefKind.Bass ? 26 : 38) + 1)
-                    for (int d = (part.Clef == ClefKind.Bass ? 26 : 38) + 2; d <= n.Diatonic; d += 2) dc.DrawLine(LedgerPen, new Point(nx - hw - 3, Y(top, part.Clef, d) + 0.5), new Point(nx + hw + 3, Y(top, part.Clef, d) + 0.5));
+                if (n.Diatonic < lowLine - 1)
+                    for (int d = lowLine - 2; d >= n.Diatonic; d -= 2) dc.DrawLine(LedgerPen, new Point(nx - hw - 3, Y(top, part.Clef, d) + 0.5), new Point(nx + hw + 3, Y(top, part.Clef, d) + 0.5));
+                if (n.Diatonic > highLine + 1)
+                    for (int d = highLine + 2; d <= n.Diatonic; d += 2) dc.DrawLine(LedgerPen, new Point(nx - hw - 3, Y(top, part.Clef, d) + 0.5), new Point(nx + hw + 3, Y(top, part.Clef, d) + 0.5));
                 if (n.XHead) DrawXHead(dc, nx, y);
-                else DrawHead(dc, nx, y, e.Type >= 8, e.Type == 16);
+                else DrawHead(dc, nx, y, e.Type >= 16, e.Type == 32);
                 topY[i] = Math.Min(topY[i], y - Sp); botY[i] = Math.Max(botY[i], y + Sp);
                 if (n.Accidental is { } a) DrawAccidental(dc, a, x - hw - 8 - (shift.Any(s => s) && !up ? 2 * hw : 0), y);
                 if (e.Dot)
                 {
-                    bool onLine = (n.Diatonic - (part.Clef == ClefKind.Bass ? 18 : 30)) % 2 == 0;
+                    bool onLine = (n.Diatonic - lowLine) % 2 == 0;
                     dc.DrawEllipse(Ink, null, new Point(x + hw + 6 + (shift.Any(s => s) && up ? 2 * hw : 0), y - (onLine ? Sp / 2 : 0)), 1.8, 1.8);
                 }
                 if (n.TieStart)
@@ -1030,12 +1347,12 @@ public sealed class ScoreLayout
                     DrawTie(dc, nx, y, up, x2);
                 }
             }
-            if (e.Type < 16)
+            if (e.Type < 32)
             {
                 double sx = x + (up ? hw - 0.6 : -hw + 0.6);
                 double y0 = up ? Y(top, part.Clef, sorted[0].Diatonic) : Y(top, part.Clef, sorted[^1].Diatonic);
                 dc.DrawLine(StemPen, new Point(sx, y0), new Point(sx, stemEnd));
-                if (!inBeam.ContainsKey(i) && e.Type <= 2) DrawFlags(dc, sx, stemEnd, up, e.Type == 1 ? 2 : 1);
+                if (!inBeam.ContainsKey(i) && BeamCount(e.Type) > 0) DrawFlags(dc, sx, stemEnd, up, BeamCount(e.Type));
                 topY[i] = Math.Min(topY[i], stemEnd); botY[i] = Math.Max(botY[i], stemEnd);
             }
         }
@@ -1044,20 +1361,21 @@ public sealed class ScoreLayout
         foreach (var grp in Enumerable.Range(0, evs.Count).Where(i => evs[i].Tuplet != 0).GroupBy(i => evs[i].Tuplet))
         {
             var idx = grp.ToList();
-            bool beamed = idx.All(inBeam.ContainsKey);
-            bool below = beamed && idx.All(i => !inBeam[i].Up);
+            bool beamed = idx.All(inBeam.ContainsKey) && idx.Select(i => inBeam[i].StemEndY).Distinct().Count() == 1;
+            bool below = forceUp == false || beamed && idx.All(i => !inBeam[i].Up);
             double x1 = xs[idx[0]] - Sp * 0.6, x2 = xs[idx[^1]] + Sp * 0.6;
             double y = below ? idx.Max(i => botY[i]) + 4 : idx.Min(i => topY[i]) - 4;
             var t = Text("3", 11, new Typeface(new FontFamily("Times New Roman"), FontStyles.Italic, FontWeights.Bold, FontStretches.Normal));
             double cx = (x1 + x2) / 2;
+            double hook = below ? -3 : 3;
             if (!beamed)
             {
-                dc.DrawLine(StemPen, new Point(x1, y + 3), new Point(x1, y));
+                dc.DrawLine(StemPen, new Point(x1, y + hook), new Point(x1, y));
                 dc.DrawLine(StemPen, new Point(x1, y), new Point(cx - t.Width / 2 - 2, y));
                 dc.DrawLine(StemPen, new Point(cx + t.Width / 2 + 2, y), new Point(x2, y));
-                dc.DrawLine(StemPen, new Point(x2, y), new Point(x2, y + 3));
+                dc.DrawLine(StemPen, new Point(x2, y), new Point(x2, y + hook));
             }
-            dc.DrawText(t, new Point(cx - t.Width / 2, below ? y - 2 : y - t.Height / 2 - (beamed ? 3 : 0)));
+            dc.DrawText(t, new Point(cx - t.Width / 2, y - t.Height / 2 + (below ? (beamed ? 3 : 0) : (beamed ? -3 : 0))));
         }
     }
 
@@ -1098,12 +1416,13 @@ public sealed class ScoreLayout
 
     void DrawRest(DrawingContext dc, ScoreEvent e, double x, double top)
     {
-        int type = e.FullBar ? 16 : e.Type;
-        if (type == 16) { dc.DrawRectangle(Ink, null, new Rect(x - Sp * 0.7, top + Sp, Sp * 1.4, Sp * 0.5)); }
-        else if (type == 8) { dc.DrawRectangle(Ink, null, new Rect(x - Sp * 0.7, top + 2 * Sp - Sp * 0.5, Sp * 1.4, Sp * 0.5)); }
-        else if (type == 4) FitGlyph(dc, "\U0001D13D", x, top + 0.5 * Sp, top + 3.5 * Sp, true);
-        else if (type == 2) FitGlyph(dc, "\U0001D13E", x, top + 1.1 * Sp, top + 3.0 * Sp, true);
-        else FitGlyph(dc, "\U0001D13F", x, top + 1.1 * Sp, top + 4.0 * Sp, true);
+        int type = e.FullBar ? 32 : e.Type;
+        if (type == 32) { dc.DrawRectangle(Ink, null, new Rect(x - Sp * 0.7, top + Sp, Sp * 1.4, Sp * 0.5)); }
+        else if (type == 16) { dc.DrawRectangle(Ink, null, new Rect(x - Sp * 0.7, top + 2 * Sp - Sp * 0.5, Sp * 1.4, Sp * 0.5)); }
+        else if (type == 8) FitGlyph(dc, "\U0001D13D", x, top + 0.5 * Sp, top + 3.5 * Sp, true);
+        else if (type == 4) FitGlyph(dc, "\U0001D13E", x, top + 1.1 * Sp, top + 3.0 * Sp, true);
+        else if (type == 2) FitGlyph(dc, "\U0001D13F", x, top + 1.1 * Sp, top + 4.0 * Sp, true);
+        else FitGlyph(dc, "\U0001D140", x, top + 0.1 * Sp, top + 4.0 * Sp, true);
         if (e.Dot && !e.FullBar) dc.DrawEllipse(Ink, null, new Point(x + Sp * 1.1, top + 1.5 * Sp), 1.8, 1.8);
     }
 

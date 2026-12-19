@@ -131,7 +131,7 @@
   "ui.fxReset": "Revino la implicit",
   "ui.fxListenHint": "Mișcă reglajele în timpul redării ca să auzi imediat schimbarea. OK o păstrează.",
   "ui.hintMixer": "Mixer: efectele se aplică de sus în jos. Cursoarele „→ bus” trimit către reverb și alte busuri. Dublu clic pe un cursor îl resetează.",
-  "ui.hintScore": "Partitură: clic pentru a plasa cursorul. Poziția și durata notelor sunt potrivite, pe timpi, la șaisprezecimi sau triolete. Tobele sunt scrise pe un portativ de tobe, cu capete în formă de x.",
+  "ui.hintScore": "Partitură: clic pentru a plasa cursorul. Notele sunt scrise așa cum au fost plasate, până la treizecișidoimi și triolete. Pistele cu ambitus larg, ca pianul, au portativ dublu, notele suprapuse două voci, iar dinamica este afișată. Tobele au un portativ de tobe cu capete în formă de x.",
   "ui.automation": "Automatizare…",
   "ui.autoAddHere": "Adaugă valoarea curentă la cursor",
   "ui.autoRange": "Interval {0} – {1}   Valoare curentă {2}",

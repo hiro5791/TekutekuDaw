@@ -131,7 +131,7 @@
   "ui.fxReset": "Rétablir les valeurs par défaut",
   "ui.fxListenHint": "Bougez les commandes pendant la lecture pour entendre le changement aussitôt. OK le valide.",
   "ui.hintMixer": "Mixeur : les effets s'appliquent de haut en bas. Les curseurs « → bus » envoient vers la réverb et les autres bus. Double-cliquez sur un curseur pour le réinitialiser.",
-  "ui.hintScore": "Partition : cliquez pour placer le curseur. Position et durée des notes sont ajustées, temps par temps, aux doubles croches ou aux triolets. La batterie est notée sur une portée de batterie avec des têtes en croix.",
+  "ui.hintScore": "Partition : cliquez pour placer le curseur. Les notes sont écrites telles que placées, jusqu'aux triples croches et aux triolets. Les pistes à grande tessiture comme le piano ont une double portée, les notes superposées deux voix, et les nuances sont indiquées. La batterie utilise une portée de batterie avec des têtes en croix.",
   "ui.automation": "Automation…",
   "ui.autoAddHere": "Ajouter la valeur actuelle au curseur",
   "ui.autoRange": "Plage de {0} à {1}   Valeur actuelle {2}",

@@ -192,15 +192,28 @@ root = ET.parse(mx).getroot()
 parts = root.findall("part")
 pitched = [t for t in state()["tracks"] if t["instrument"] != "audio" and placed(t)]
 check("楽譜：パートの数＝音のあるトラック（ドラムも含む）", len(parts) == len(pitched), (len(parts), len(pitched)))
-bad = []
-for part in parts:
-    beats, btype = 4, 4
-    for m in part.findall("measure"):
-        if (t := m.find("attributes/time")) is not None:
-            beats, btype = int(t.find("beats").text), int(t.find("beat-type").text)
-        tot = sum(int(n.find("duration").text) for n in m.findall("note") if n.find("chord") is None)
-        if tot != beats * 48 // btype:
-            bad.append((part.get("id"), m.get("number"), tot))
+def measure_errors(root):
+    """どの小節も、段・声部ごとに音符と休符の長さの合計が小節の長さになり、はみ出さない。"""
+    out = []
+    for part in root.findall("part"):
+        beats, btype = 4, 4
+        for m in part.findall("measure"):
+            if (t := m.find("attributes/time")) is not None:
+                beats, btype = int(t.find("beats").text), int(t.find("beat-type").text)
+            length, pos, sums = beats * 96 // btype, 0, {}
+            for el in m:
+                if el.tag == "backup":
+                    pos -= int(el.find("duration").text)
+                elif el.tag == "note" and el.find("chord") is None:
+                    d = int(el.find("duration").text)
+                    pos += d
+                    if pos > length:
+                        out.append((part.get("id"), m.get("number"), "over"))
+                    key = (el.findtext("staff", "1"), el.findtext("voice"))
+                    sums[key] = sums.get(key, 0) + d
+            out += [(part.get("id"), m.get("number"), k, v) for k, v in sums.items() if v != length]
+    return out
+bad = measure_errors(root)
 check("楽譜：小節の長さがそろう", not bad, bad[:5])
 # 3連符とドラム譜
 daw("new", TMP / "score.tkd.json")
@@ -216,8 +229,21 @@ r2 = ET.parse(mx2).getroot()
 p1, p2 = r2.findall("part")
 check("楽譜：8分の3連と4分の3連がそれぞれ1つのまとまり", len(p1.findall(".//tuplet[@type='start']")) == 2 and len(p1.findall(".//time-modification")) == 6,
       (len(p1.findall(".//tuplet[@type='start']")), len(p1.findall(".//time-modification"))))
-check("楽譜：3連符の小節も長さがそろう", all(sum(int(n.find("duration").text) for n in m.findall("note") if n.find("chord") is None) == 48 for p in (p1, p2) for m in p.findall("measure")))
+check("楽譜：3連符の小節も長さがそろう", not measure_errors(r2), measure_errors(r2)[:5])
 check("楽譜：ドラムはドラム譜（percussion・× の符頭）", p2.find(".//clef/sign").text == "percussion" and len(p2.findall(".//notehead")) == 8, len(p2.findall(".//notehead")))
+# 32分音符・大譜表・2声部・強弱
+daw("add-notes", "--track", "m", "--notes", "C6:6:0.125,D6:6.125:0.125,E6:6.25:0.125,F6:6.375:0.125")
+daw("add-track", "--name", "w", "--instrument", "piano")
+daw("add-notes", "--track", "w", "--notes", "C5:0:1:40,E5:1:1:40,G4:0:4:40,C3:0:4:40,G2:0:4:40,C5:4:4:110,C3:4:4:110")
+daw("export", "musicxml", mx2)
+r3 = ET.parse(mx2).getroot()
+p1, p2, p3 = r3.findall("part")
+check("楽譜：32分音符", len(p1.findall(".//note[type='32nd']")) == 4, len(p1.findall(".//note[type='32nd']")))
+check("楽譜：音域の広いピアノは大譜表（2段）", p3.findtext(".//staves") == "2" and len(p3.findall(".//note[staff='2']")) >= 2)
+check("楽譜：長さの違う音が重なると2声部", any(n.findtext("voice") == "2" for n in p3.findall(".//note")))
+dyn = [list(d)[0].tag for d in p3.findall(".//dynamics")]
+check("楽譜：強弱（弱く→強く）", dyn == ["pp", "ff"], dyn)
+check("楽譜：大譜表と2声部でも長さがそろう", not measure_errors(r3), measure_errors(r3)[:5])
 png = TMP / "score.png"
 daw("export", "score", png)
 check("楽譜：画像を書き出せる", png.exists() and png.stat().st_size > 1000)
