@@ -23,6 +23,7 @@ The release workflow uses the section for the tagged version as the release note
 
 ### Fixed
 
+- Pressing Home while the song is playing now jumps back to the start and keeps playing. Before, it only moved the cursor and playback carried on from where it was.
 - In English and the other non-Japanese languages, folder paths showed "¥" instead of "\". The app now uses a Latin font for those languages and keeps the Japanese font for Japanese text.
 - `daw open` sometimes reported "Error while copying content to a stream" even though the song opened: the app closed the connection before the reply was sent.
 

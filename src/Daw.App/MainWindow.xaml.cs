@@ -855,7 +855,13 @@ public partial class MainWindow : Window
         else if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.None) { Rec_Click(this, e); e.Handled = true; }
         else if (ctrl && e.Key == Key.Z) { Try(() => Session.Undo()); e.Handled = true; }
         else if (ctrl && e.Key == Key.Y) { Try(() => Session.Redo()); e.Handled = true; }
-        else if (e.Key == Key.Home) { SetCursor(0); Reveal(0); e.Handled = true; }
+        else if (e.Key == Key.Home)
+        {
+            // 再生中なら曲の頭から再生し直す（2026-12-19 ゆか「Home で曲の頭に戻ります。戻りません」。再生中は位置が動かなかった）
+            SetCursor(0); Reveal(0);
+            if (_player.IsPlaying && !IsRecording) Play(0);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Delete && _view == "arrange" && Arrange.SelClipId is { } id)
         {
             Apply(new JsonObject { ["op"] = "removeClip", ["clip"] = id });

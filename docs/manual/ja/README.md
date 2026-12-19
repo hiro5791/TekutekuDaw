@@ -255,7 +255,7 @@ claude mcp add -s user tekuteku-daw -- "$env:LOCALAPPDATA\TekutekuDaw\current\da
 | キー | 動作 |
 |---|---|
 | Space | 再生・停止（カーソルの位置から） |
-| Home | カーソルを曲の頭へ |
+| Home | 曲の頭へ戻る（再生中なら頭から再生し直す） |
 | Ctrl+Z | 元に戻す |
 | Ctrl+Y | やり直す |
 | Ctrl+N / Ctrl+O | 新しいプロジェクト／開く |
