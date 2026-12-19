@@ -174,6 +174,7 @@ public static class StemExport
         Directory.CreateDirectory(dir);
         var paths = new List<string>();
         var tracks = p.Tracks.Where(t => !t.Mute).ToList();
+        int len = Synth.Render(p).Length;   // 曲全体の書き出しと同じ長さにそろえる（後ろの無音を切った長さ）
         for (int i = 0; i < tracks.Count; i++)
         {
             var q = ProjectIO.FromJson(ProjectIO.ToJson(p, false));
@@ -181,7 +182,8 @@ public static class StemExport
             foreach (var t in q.Tracks) { t.Solo = false; t.Mute = t.Id != tracks[i].Id; }
             string name = string.Concat(tracks[i].Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
             string path = Path.Combine(dir, $"{i + 1:00} {name}{ext}");
-            AudioWriter.Write(path, Synth.Render(q), bitrate);
+            var buf = Synth.Render(q, trim: false);
+            AudioWriter.Write(path, buf.Length > len ? buf[..len] : buf, bitrate);
             paths.Add(path);
         }
         return paths;

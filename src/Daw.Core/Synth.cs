@@ -32,13 +32,28 @@ public static class Synth
     /// <summary>最後のレンダリングで鳴らせなかったトラック（ファイルが無いなど）。</summary>
     public static List<string> Warnings { get; } = [];
 
-    /// <summary>曲全体をレンダリングする。戻り値は L R L R … の並び。</summary>
-    public static float[] Render(Project p)
+    /// <summary>
+    /// 曲全体をレンダリングする。戻り値は L R L R … の並び。
+    /// trim なら、最後の音の後ろの無音を切る（残響のために余分に取った長さが、鳴っていなければ無音のまま残るため。
+    /// 2026-12-19 ゆか「音が半分くらいまでしか入ってなくて、残り無音なのは何でですか？」）。
+    /// </summary>
+    public static float[] Render(Project p, bool trim = true)
     {
         var r = RenderFull(p);
         Warnings.Clear();
         Warnings.AddRange(r.Warnings);
-        return r.Buffer;
+        return trim ? TrimSilence(r.Buffer, (int)(new TempoMap(p).Seconds(p.NotesEnd) * SampleRate)) : r.Buffer;
+    }
+
+    /// <summary>後ろの無音（-80 dB より小さい音）を切る。最後に聞こえる音の 0.2 秒後まで残し、minFrames より短くはしない。</summary>
+    public static float[] TrimSilence(float[] buf, int minFrames)
+    {
+        const float quiet = 1e-4f;
+        int last = buf.Length - 1;
+        while (last >= 0 && Math.Abs(buf[last]) < quiet) last--;
+        int frames = Math.Max(minFrames, last / 2 + 1 + (int)(0.2 * SampleRate));
+        if (frames * 2 >= buf.Length) return buf;
+        return buf[..(frames * 2)];
     }
 
     /// <summary>メーターの1区切りのフレーム数（約12ミリ秒）</summary>
